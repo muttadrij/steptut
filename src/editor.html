@@ -1,0 +1,1354 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Steptut — Guide Editor</title>
+  <link rel="stylesheet" href="lib/bootstrap.rtl.min.css">
+  <link rel="stylesheet" href="lib/bootstrap-icons.min.css">
+  <link rel="stylesheet" href="editor.css">
+</head>
+
+<body data-app-page="editor">
+
+  <nav class="main-nav">
+    <div class="nav-right">
+      <span class="nav-brand"><img src="../steptut.png" alt="Steptut" class="nav-app-logo"></span>
+      <span class="nav-sep"></span>
+      <input type="text" id="guideTitle" class="nav-title-input" placeholder="اسم الشرح..." data-i18n-placeholder="guide_title_placeholder">
+      <span class="nav-info" id="navInfo"></span>
+    </div>
+    <div class="nav-left">
+      <!-- Recording & Steps -->
+      <button class="nav-btn nav-btn-success" id="startRecordingBtn"
+        style="background-color: #ef4444; border-color: #dc2626;"><i class="bi bi-record-circle-fill"></i> <span data-i18n="start_recording">بدء التسجيل</span></button>
+      <button class="nav-btn" id="continueRecordingBtn"
+        style="display:none; background-color: #f59e0b; border-color: #d97706; color:white;"><i class="bi bi-play-circle-fill"></i> <span data-i18n="continue_recording">متابعة التسجيل</span></button>
+      <button class="nav-btn" id="addStepBtn"><i class="bi bi-plus-circle"></i> <span data-i18n="add_step">إضافة خطوة</span></button>
+      <button class="nav-btn" id="aiTitlesBtn" style="color:#8b5cf6;"><i class="bi bi-magic"></i> <span data-i18n="ai_titles">عناوين ذكية</span></button>
+      <button class="nav-btn" id="aiArticleBtn" style="color:#8b5cf6;" data-i18n-title="ai_article_title"><i class="bi bi-vector-pen"></i> <span data-i18n="ai_article">مقال بالذكاء</span></button>
+      <button class="nav-btn" id="undoBtn" title="Ctrl+Z"><i class="bi bi-arrow-counterclockwise"></i></button>
+      <button class="nav-btn" id="redoBtn" title="Ctrl+Y"><i class="bi bi-arrow-clockwise"></i></button>
+      <span class="nav-sep"></span>
+
+      <!-- Exports -->
+      <button class="nav-btn nav-btn-primary" id="exportPdfBtn"><i class="bi bi-file-earmark-pdf-fill"></i> <span data-i18n="export_pdf">PDF</span></button>
+      <div class="nav-dropdown" id="moreExportsDropdown">
+        <button class="nav-btn" id="moreExportsBtn"><i class="bi bi-download"></i> <span data-i18n="export_dropdown">تصدير</span> <i class="bi bi-chevron-down"
+            style="font-size:10px;opacity:.6;"></i></button>
+        <div class="nav-dropdown-menu" id="moreExportsMenu">
+          <button class="nav-dropdown-item" id="exportHtmlBtn"><i class="bi bi-filetype-html"></i> <span
+              data-i18n="export_html_single">تصدير HTML</span></button>
+          <button class="nav-dropdown-item" id="exportMdBtn"><i class="bi bi-markdown-fill"></i> <span
+              data-i18n="export_md">تصدير Markdown</span></button>
+          <button class="nav-dropdown-item" id="exportGifBtn"><i class="bi bi-filetype-gif"></i> <span
+              data-i18n="export_gif">تصدير GIF (HTML)</span></button>
+          <button class="nav-dropdown-item" id="exportFfmpegGifBtn"><i class="bi bi-film"></i> <span
+              data-i18n="export_ffmpeg_gif">تصدير GIF (FFMPEG)</span></button>
+          <button class="nav-dropdown-item" id="exportFfmpegMp4Btn"><i class="bi bi-camera-video"></i> <span
+              data-i18n="export_ffmpeg_mp4">تصدير فيديو MP4</span></button>
+          <button class="nav-dropdown-item" id="exportJsonBtn"><i class="bi bi-filetype-json"></i> <span
+              data-i18n="export_json">تصدير JSON</span></button>
+          <button class="nav-dropdown-item" id="exportPptxBtn2"><i class="bi bi-file-earmark-slides"></i> <span
+              data-i18n="export_pptx">تصدير PPTX</span></button>
+          <button class="nav-dropdown-item" id="exportNotionBtn"><i class="bi bi-clipboard-plus"></i> <span
+              data-i18n="export_notion">تصدير لـ Notion</span></button>
+          <button class="nav-dropdown-item" id="exportMediumBtn"><i class="bi bi-medium"></i> <span
+              data-i18n="export_medium">نسخ لـ Medium</span></button>
+          <button class="nav-dropdown-item" id="downloadImagesBtn"><i class="bi bi-images"></i> <span
+              data-i18n="download_images">تحميل كل الصور</span></button>
+        </div>
+      </div>
+      <span class="nav-sep"></span>
+
+      <!-- التخصيص Dropdown — Design & Appearance -->
+      <div class="nav-dropdown" id="customizeDropdown">
+        <button class="nav-btn" id="customizeBtn" style="color:#818cf8;"><i class="bi bi-palette-fill"></i> <span data-i18n="customize_dropdown">التخصيص</span> <i class="bi bi-chevron-down"
+            style="font-size:10px;opacity:.6;"></i></button>
+        <div class="nav-dropdown-menu" id="customizeMenu">
+          <button class="nav-dropdown-item" id="openDesignerBtn"><i class="bi bi-palette2"></i> <span data-i18n="visual_editor">المحرر البصري</span></button>
+          <button class="nav-dropdown-item" id="logoSettingsBtn"><i class="bi bi-image-fill"></i> <span data-i18n="logo_watermark">الشعار / علامة مائية</span> <span
+              id="logoStatusDot"
+              style="width:6px;height:6px;background:#22c55e;border-radius:50%;display:none;margin-right:6px;"></span></button>
+        </div>
+      </div>
+
+      <!-- أدوات Dropdown — Utilities -->
+      <div class="nav-dropdown" id="toolsDropdown">
+        <button class="nav-btn" id="toolsBtn"><i class="bi bi-tools"></i> <span data-i18n="tools_dropdown">أدوات</span> <i class="bi bi-chevron-down"
+            style="font-size:10px;opacity:.6;"></i></button>
+        <div class="nav-dropdown-menu" id="toolsMenu">
+          <button class="nav-dropdown-item" id="autoBlurBtn"><i class="bi bi-shield-lock"></i> <span data-i18n="auto_blur">إخفاء البيانات الحساسة</span></button>
+          <button class="nav-dropdown-item" id="translateBtn"><i class="bi bi-translate"></i> <span data-i18n="translate_guide">ترجمة الشرح</span></button>
+          <button class="nav-dropdown-item" id="importJsonBtn"><i class="bi bi-upload"></i> <span data-i18n="import_json">استيراد JSON</span></button>
+        </div>
+      </div>
+      <span class="nav-sep"></span>
+
+      <!-- Save & Language -->
+      <button class="nav-btn nav-btn-success" id="saveBtn"><i class="bi bi-check-circle-fill"></i> <span
+          data-i18n="save_btn">حفظ</span></button>
+      <button class="nav-btn" id="btnLangToggle" title="Toggle Language">
+        <i class="bi bi-globe"></i> <span id="currentLangLabel">English</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- ═══════════════════════════════════════════════════════════
+       TRANSLATION MODAL
+  ═══════════════════════════════════════════════════════════ -->
+  <div class="modal-overlay" id="translateModalOverlay">
+    <div class="modal-box ts-modal-wide" style="max-width: 900px;">
+      <div class="modal-header-bar" style="background:linear-gradient(135deg,#3b82f6,#2563eb); color:white;">
+        <h5 style="color:white; display:flex; align-items:center; gap:8px;"><i class="bi bi-translate"></i> <span data-i18n="translate_modal_title">ترجمة وتعديل الشرح</span></h5>
+        <button class="modal-close-btn" id="translateModalClose" style="color:rgba(255,255,255,0.7);">✕</button>
+      </div>
+
+      <div class="modal-body-area" style="padding:20px; flex:1; overflow-y:auto; background:#f8fafc;">
+        <div
+          style="margin-bottom:15px; background:#eff6ff; border:1px solid #bfdbfe; color:#1e3a8a; padding:12px; border-radius:8px; font-size:14px; display:flex; gap:10px; align-items:flex-start;">
+          <i class="bi bi-info-circle-fill" style="color:#3b82f6; font-size:16px;"></i>
+          <div data-i18n="translate_modal_info">اختر لغة المصدر ولغة الهدف، ثم ابدأ الترجمة. يمكنك مراجعة وتعديل العناوين قبل إنشاء نسخة جديدة منفصلة عن الشرح الحالي.</div>
+        </div>
+
+        <div id="translateLangBar" style="display:flex; flex-wrap:wrap; gap:16px; align-items:flex-end; margin-bottom:16px;">
+          <label style="display:flex; flex-direction:column; gap:4px; font-size:13px; font-weight:600; color:#334155;">
+            <span data-i18n="translate_from_lang">From</span>
+            <select id="translateFromLang" class="ts-input" style="min-width:180px; padding:8px; border-radius:8px; border:1px solid #cbd5e1;"></select>
+          </label>
+          <label style="display:flex; flex-direction:column; gap:4px; font-size:13px; font-weight:600; color:#334155;">
+            <span data-i18n="translate_to_lang">To</span>
+            <select id="translateToLang" class="ts-input" style="min-width:180px; padding:8px; border-radius:8px; border:1px solid #cbd5e1;"></select>
+          </label>
+          <button type="button" class="nav-btn nav-btn-success" id="translateStartBtn" style="margin-bottom:2px;">
+            <i class="bi bi-play-fill"></i> <span data-i18n="translate_start_btn">Start translation</span>
+          </button>
+        </div>
+
+        <div class="table-container"
+          style="background:white; border-radius:8px; box-shadow:0 1px 3px rgba(0,0,0,0.1); overflow:hidden; border:1px solid #e2e8f0;">
+          <table style="width:100%; border-collapse:collapse; text-align:right;">
+            <thead style="background:#f1f5f9; border-bottom:2px solid #cbd5e1;">
+              <tr>
+                <th id="translateThSource" style="padding:12px 16px; width:45%; color:#475569; font-weight:600;">—</th>
+                <th id="translateThTarget" style="padding:12px 16px; width:55%; color:#475569; font-weight:600;">—</th>
+              </tr>
+            </thead>
+            <tbody id="translateTableBody">
+              <!-- Rows injected via JS -->
+            </tbody>
+          </table>
+        </div>
+
+        <div id="translateProgress" style="display:none; text-align:center; padding:30px; color:#64748b;">
+          <i class="bi bi-arrow-repeat spin-icon" style="font-size:24px; display:inline-block; margin-bottom:10px;"></i>
+          <div data-i18n="translate_progress">جاري الترجمة التلقائية...</div>
+        </div>
+      </div>
+
+      <div class="modal-footer-bar" style="border-top:1px solid #e2e8f0; background:white; justify-content:flex-end;">
+        <button class="nav-btn" id="translateCancelBtn" style="color:#64748b;" data-i18n="cancel_btn">إلغاء</button>
+        <button class="nav-btn nav-btn-success" id="translateApproveBtn"
+          style="background:#3b82f6; color:white; border-color:#2563eb;">
+          <i class="bi bi-check-lg" style="margin-left:5px;"></i> <span data-i18n="confirm_translate_btn">Create translated copy</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════════
+       AI TITLES SETTINGS MODAL
+  ═══════════════════════════════════════════════════════════ -->
+  <div class="modal-overlay" id="aiSettingsModalOverlay">
+    <div class="modal-box" style="width:500px; padding:0; border-radius:12px; overflow:hidden;">
+      <div class="modal-header" style="background:#f8fafc; padding:20px; border-bottom:1px solid #e2e8f0; display:flex; align-items:center;">
+        <i class="bi bi-robot" style="font-size:24px; color:#8b5cf6; margin-left:15px;"></i>
+        <div>
+          <h3 style="margin:0; color:#0f172a; font-size:18px;" data-i18n="ai_modal_title">عناوين الخطوات بالذكاء الاصطناعي</h3>
+          <p style="margin:5px 0 0 0; color:#64748b; font-size:13px;" data-i18n="ai_modal_desc">توليد عناوين تلقائية للخطوات باستخدام موديلات الذكاء الاصطناعي</p>
+        </div>
+      </div>
+
+      <div class="modal-body" style="padding:20px; background:white;">
+        <div class="ts-group" style="margin-bottom:20px;">
+          <label class="ts-label" data-i18n="ai_provider">مزود الخدمة (Provider)</label>
+          <select id="aiProvider" class="ts-select" style="width:100%;">
+            <option value="openrouter">OpenRouter (بوابة موحدة لمئات الموديلات)</option>
+            <option value="openai">OpenAI (GPT-4o, o1, o3)</option>
+            <option value="anthropic">Anthropic (Claude 3.5/4)</option>
+            <option value="gemini">Google Gemini (Gemini 2.5 Pro/Flash)</option>
+            <option value="groq">Groq (سرعة فائقة)</option>
+            <option value="deepseek">DeepSeek (DeepSeek-V3, R1)</option>
+            <option value="mistral">Mistral AI</option>
+            <option value="together">Together AI</option>
+            <option value="fireworks">Fireworks AI</option>
+            <option value="cerebras">Cerebras (استدلال فائق السرعة)</option>
+            <option value="deepinfra">DeepInfra</option>
+            <option value="novita">Novita AI</option>
+            <option value="nvidia">NVIDIA NIM</option>
+            <option value="opencode">OpenCode Zen</option>
+            <option value="custom">Custom URL (مثل Ollama / LMStudio)</option>
+          </select>
+        </div>
+
+        <div id="aiCustomUrlGroup" class="ts-group" style="margin-bottom:20px; display:none;">
+          <label class="ts-label" data-i18n="ai_base_url">رابط الـ API (Base URL)</label>
+          <input type="text" id="aiCustomBaseUrl" class="ts-input" style="width:100%; direction:ltr;" placeholder="http://localhost:11434/v1">
+          <small style="color:#64748b; display:block; margin-top:5px; font-size:12px;" data-i18n="ai_base_url_desc">أدخل الرابط الأساسي للـ API (مثل: http://localhost:11434/v1)</small>
+        </div>
+
+        <div class="ts-group" style="margin-bottom:20px;">
+          <label class="ts-label" data-i18n="ai_api_key">مفتاح الوصول (API Key)</label>
+          <input type="password" id="aiApiKey" class="ts-input" style="width:100%; direction:ltr;" placeholder="sk-...">
+          <small style="color:#64748b; display:block; margin-top:5px; font-size:12px;" data-i18n="ai_api_key_desc">🔒 يُحفظ مشفراً على جهازك فقط. بعد الإدخال يتم جلب الموديلات تلقائياً.</small>
+        </div>
+
+        <div class="ts-group" style="margin-bottom:20px;">
+          <label class="ts-label" style="display:flex; align-items:center; gap:8px;"><span data-i18n="ai_model_label">الموديل (Model)</span> <span id="aiModelSpinner" style="display:none;"><i class="bi bi-arrow-repeat spin-icon" style="font-size:14px; color:#8b5cf6;"></i></span> <span id="aiModelCount" style="font-size:11px; color:#94a3b8; font-weight:400;"></span></label>
+          <select id="aiModelName" class="ts-select" style="width:100%; direction:ltr;">
+            <option value="" data-i18n="ai_model_placeholder">-- أدخل مفتاح الوصول لجلب الموديلات تلقائياً --</option>
+          </select>
+          <small style="color:#94a3b8; display:block; margin-top:5px; font-size:11px;" data-i18n="ai_model_desc">👓 = يدعم تحليل الصور (Vision)</small>
+          <!-- Hidden input for custom URL models that are not fetched -->
+          <input type="text" id="aiCustomModelName" class="ts-input" style="width:100%; direction:ltr; display:none; margin-top:10px;" placeholder="اكتب اسم الموديل يدوياً..." data-i18n-placeholder="ai_custom_model_ph">
+        </div>
+
+        <div id="aiProgress" style="display:none; text-align:center; padding:15px; background:#f0fdf4; border:1px solid #bbf7d0; border-radius:8px; color:#166534; font-weight:600;">
+          <i class="bi bi-arrow-repeat spin-icon" style="margin-left:8px;"></i>
+          <span id="aiProgressText" data-i18n="ai_progress">جاري تحليل الصور وتوليد العناوين...</span>
+        </div>
+      </div>
+
+      <div class="modal-footer-bar" style="border-top:1px solid #e2e8f0; background:#f8fafc; justify-content:flex-end;">
+        <button class="nav-btn" id="aiCancelBtn" style="color:#64748b;" data-i18n="cancel_btn">إلغاء</button>
+        <button class="nav-btn nav-btn-success" id="aiGenerateBtn" style="background:#8b5cf6; color:white; border-color:#7c3aed;">
+          <i class="bi bi-magic" style="margin-left:5px;"></i> <span data-i18n="ai_generate_btn">بدء التوليد</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════════
+       AI ARTICLE WRITER MODAL
+  ═══════════════════════════════════════════════════════════ -->
+  <div class="modal-overlay" id="aiArticleModalOverlay">
+    <div class="modal-box ts-modal-wide" style="max-width:860px; width:92vw; padding:0; border-radius:12px; overflow:hidden; max-height:92vh; display:flex; flex-direction:column;">
+      <div class="modal-header-bar" style="background:linear-gradient(135deg,#8b5cf6,#7c3aed); color:white;">
+        <h5 style="color:white; display:flex; align-items:center; gap:8px;"><i class="bi bi-vector-pen"></i> <span data-i18n="art_modal_title">كاتب المقال بالذكاء الاصطناعي</span></h5>
+        <button class="modal-close-btn" id="artCloseBtn" style="color:rgba(255,255,255,0.7);">✕</button>
+      </div>
+
+      <!-- SETTINGS VIEW -->
+      <div id="artSettingsView" style="display:flex; flex-direction:column; flex:1; overflow-y:auto;">
+        <div class="modal-body-area" style="padding:20px; background:#f8fafc;">
+          <div style="margin-bottom:15px; background:#f5f3ff; border:1px solid #ddd6fe; color:#4c1d95; padding:12px; border-radius:8px; font-size:13.5px; display:flex; gap:10px; align-items:flex-start;">
+            <i class="bi bi-lightbulb-fill" style="color:#8b5cf6; font-size:16px;"></i>
+            <div data-i18n="art_modal_info">سيكتب الذكاء الاصطناعي مقالاً كاملاً من خطوات شرحك بأسلوب بشري طبيعي — مع تحليل صور الخطوات، ويمكنه مشاهدة فيديو التسجيل لفهم الشرح بشكل أعمق.</div>
+          </div>
+
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px;">
+            <div class="ts-group">
+              <label class="ts-label" data-i18n="ai_provider">مزود الخدمة (Provider)</label>
+              <select id="artProvider" class="ts-select" style="width:100%;">
+                <option value="openrouter">OpenRouter</option>
+                <option value="openai">OpenAI</option>
+                <option value="anthropic">Anthropic</option>
+                <option value="gemini">Google Gemini</option>
+                <option value="groq">Groq</option>
+                <option value="deepseek">DeepSeek</option>
+                <option value="mistral">Mistral AI</option>
+                <option value="together">Together AI</option>
+                <option value="fireworks">Fireworks AI</option>
+                <option value="cerebras">Cerebras</option>
+                <option value="deepinfra">DeepInfra</option>
+                <option value="novita">Novita AI</option>
+                <option value="nvidia">NVIDIA NIM</option>
+                <option value="opencode">OpenCode Zen</option>
+                <option value="custom">Custom URL</option>
+              </select>
+            </div>
+            <div class="ts-group">
+              <label class="ts-label" style="display:flex; align-items:center; gap:8px;"><span data-i18n="ai_model_label">الموديل (Model)</span> <span id="artModelSpinner" style="display:none;"><i class="bi bi-arrow-repeat spin-icon" style="font-size:14px; color:#8b5cf6;"></i></span> <span id="artModelCount" style="font-size:11px; color:#94a3b8; font-weight:400;"></span></label>
+              <select id="artModelName" class="ts-select" style="width:100%; direction:ltr;">
+                <option value="" data-i18n="ai_model_placeholder">-- أدخل مفتاح الوصول لجلب الموديلات تلقائياً --</option>
+              </select>
+              <input type="text" id="artCustomModelName" class="ts-input" style="width:100%; direction:ltr; display:none; margin-top:10px;" placeholder="اكتب اسم الموديل يدوياً..." data-i18n-placeholder="ai_custom_model_ph">
+            </div>
+          </div>
+
+          <div id="artCustomUrlGroup" class="ts-group" style="margin-top:14px; display:none;">
+            <label class="ts-label" data-i18n="ai_base_url">رابط الـ API (Base URL)</label>
+            <input type="text" id="artCustomBaseUrl" class="ts-input" style="width:100%; direction:ltr;" placeholder="http://localhost:11434/v1">
+          </div>
+
+          <div class="ts-group" style="margin-top:14px;">
+            <label class="ts-label" data-i18n="ai_api_key">مفتاح الوصول (API Key)</label>
+            <input type="password" id="artApiKey" class="ts-input" style="width:100%; direction:ltr;" placeholder="sk-...">
+            <small style="color:#64748b; display:block; margin-top:5px; font-size:12px;" data-i18n="ai_api_key_desc">🔒 يُحفظ مشفراً على جهازك فقط. بعد الإدخال يتم جلب الموديلات تلقائياً.</small>
+          </div>
+
+          <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:14px; margin-top:14px;">
+            <div class="ts-group">
+              <label class="ts-label" data-i18n="art_lang">لغة المقال</label>
+              <select id="artLang" class="ts-select" style="width:100%;">
+                <option value="ar" data-i18n="art_lang_ar">العربية الفصحى</option>
+                <option value="ar-eg" data-i18n="art_lang_egy">العربية المصرية</option>
+                <option value="en" data-i18n="art_lang_en">English</option>
+              </select>
+            </div>
+            <div class="ts-group">
+              <label class="ts-label" data-i18n="art_tone">أسلوب الكتابة</label>
+              <select id="artTone" class="ts-select" style="width:100%;">
+                <option value="friendly" data-i18n="art_tone_friendly">تعليمي ودود</option>
+                <option value="professional" data-i18n="art_tone_professional">احترافي رسمي</option>
+                <option value="casual" data-i18n="art_tone_casual">عفوي (بلوج)</option>
+                <option value="detailed" data-i18n="art_tone_detailed">تفصيلي خطوة بخطوة</option>
+              </select>
+            </div>
+            <div class="ts-group">
+              <label class="ts-label" data-i18n="art_length">طول المقال</label>
+              <select id="artLength" class="ts-select" style="width:100%;">
+                <option value="short" data-i18n="art_len_short">قصير</option>
+                <option value="medium" data-i18n="art_len_medium">متوسط</option>
+                <option value="long" data-i18n="art_len_long">طويل ومفصّل</option>
+              </select>
+            </div>
+          </div>
+
+          <div style="display:flex; flex-wrap:wrap; gap:16px; margin-top:16px; background:white; border:1px solid #e2e8f0; border-radius:8px; padding:12px 14px;">
+            <label style="display:flex; align-items:center; gap:7px; font-size:13px; color:#334155; font-weight:500; cursor:pointer;">
+              <input type="checkbox" id="artUseImages" checked style="accent-color:#8b5cf6;"> <span data-i18n="art_opt_images">خلّي الـ AI يشوف صور الخطوات</span>
+            </label>
+            <label style="display:flex; align-items:center; gap:7px; font-size:13px; color:#334155; font-weight:500; cursor:pointer;">
+              <input type="checkbox" id="artEmbedImages" checked style="accent-color:#8b5cf6;"> <span data-i18n="art_opt_embed">ضمّن صور الخطوات في المقال</span>
+            </label>
+            <label style="display:flex; align-items:center; gap:7px; font-size:13px; color:#334155; font-weight:500; cursor:pointer;">
+              <input type="checkbox" id="artUseVideo" style="accent-color:#8b5cf6;"> <span data-i18n="art_opt_video">خلّي الـ AI يشوف فيديو التسجيل</span>
+            </label>
+          </div>
+          <div id="artVideoInfo" style="display:none; font-size:12px; color:#d97706; margin-top:6px;" data-i18n="art_no_video">لا يوجد فيديو مسجل لهذا الشرح</div>
+
+          <div class="ts-group" style="margin-top:14px;">
+            <label class="ts-label" data-i18n="art_instructions">تعليمات إضافية (اختياري)</label>
+            <textarea id="artInstructions" class="ts-input" rows="2" style="width:100%; resize:vertical;" placeholder="مثال: اكتب بالمصري بأسلوب خفيف، وركز على الفائدة العملية" data-i18n-placeholder="art_instructions_ph"></textarea>
+          </div>
+
+          <div id="artProgress" style="display:none; text-align:center; padding:15px; background:#f0fdf4; border:1px solid #bbf7d0; border-radius:8px; color:#166534; font-weight:600;">
+            <i class="bi bi-arrow-repeat spin-icon" style="margin-left:8px;"></i>
+            <span id="artProgressText" data-i18n="art_progress">جاري كتابة المقال...</span>
+          </div>
+        </div>
+
+        <div class="modal-footer-bar" style="border-top:1px solid #e2e8f0; background:white; justify-content:flex-end; padding:14px 20px;">
+          <button class="nav-btn" id="artCancelBtn" style="color:#64748b;" data-i18n="cancel_btn">إلغاء</button>
+          <button class="nav-btn nav-btn-success" id="artGenerateBtn" style="background:#8b5cf6; color:white; border-color:#7c3aed;">
+            <i class="bi bi-stars" style="margin-left:5px;"></i> <span data-i18n="art_generate_btn">اكتب المقال</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- RESULT VIEW -->
+      <div id="artResultView" style="display:none; flex-direction:column; flex:1; overflow:hidden;">
+        <div style="padding:12px 20px; display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid #e2e8f0; background:#f8fafc; gap:10px; flex-wrap:wrap;">
+          <div style="display:flex; gap:2px; background:#e2e8f0; border-radius:6px; padding:3px;">
+            <button type="button" id="artTabEdit" style="padding:5px 14px; border:none; background:white; color:#0f172a; font-size:12px; font-weight:600; cursor:pointer; border-radius:4px; font-family:inherit;" data-i18n="art_result_edit_tab">تحرير</button>
+            <button type="button" id="artTabPreview" style="padding:5px 14px; border:none; background:none; color:#64748b; font-size:12px; font-weight:600; cursor:pointer; border-radius:4px; font-family:inherit;" data-i18n="art_result_preview_tab">معاينة</button>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button class="art-toolbar-btn" id="artCopyBtn"><i class="bi bi-clipboard"></i> <span data-i18n="art_copy_btn">نسخ</span></button>
+            <button class="art-toolbar-btn" id="artSaveMdBtn"><i class="bi bi-markdown-fill"></i> <span data-i18n="art_save_md">Markdown</span></button>
+            <button class="art-toolbar-btn" id="artSaveHtmlBtn"><i class="bi bi-filetype-html"></i> <span data-i18n="art_save_html">HTML</span></button>
+            <button class="art-toolbar-btn" id="artSavePdfBtn"><i class="bi bi-file-earmark-pdf-fill" style="color:#dc2626;"></i> <span data-i18n="art_save_pdf">PDF</span></button>
+            <button class="art-toolbar-btn" id="artMediumBtn"><i class="bi bi-medium" style="color:#0f172a;"></i> <span data-i18n="art_send_medium">Medium</span></button>
+            <button class="art-toolbar-btn" id="artRegenerateBtn" style="color:#7c3aed;"><i class="bi bi-arrow-clockwise"></i> <span data-i18n="art_regenerate">توليد جديد</span></button>
+            <button class="nav-btn nav-btn-success" id="artDoneBtn" data-i18n="art_done_btn">تم</button>
+          </div>
+        </div>
+        <div style="flex:1; overflow-y:auto; padding:20px; background:#f8fafc;">
+          <textarea id="artResultText" class="ts-input" style="width:100%; min-height:420px; height:100%; resize:vertical; direction:rtl; font-family:ui-monospace,SFMono-Regular,monospace; font-size:13px; line-height:1.8;"></textarea>
+          <div id="artResultPreview" style="display:none; background:white; border:1px solid #e2e8f0; border-radius:10px; padding:28px 32px; min-height:420px; font-size:15px; line-height:1.9;"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════════
+       THEME STUDIO MODAL
+  ═══════════════════════════════════════════════════════════ -->
+  <div class="modal-overlay" id="pdfModalOverlay">
+    <div class="modal-box ts-modal-wide">
+      <div class="modal-header-bar"
+        style="background:#0f172a; color:white; border-bottom:1px solid rgba(255,255,255,.08);">
+        <h5 style="color:white; display:flex; align-items:center; gap:10px;"><i class="bi bi-palette-fill"
+            style="color:#818cf8;"></i> <span data-i18n="theme_studio_title">Theme Studio</span></h5>
+        <div style="display:flex;gap:10px;align-items:center;">
+          <div class="preview-toggle-group">
+            <button type="button" class="preview-toggle active" data-preview="cover" data-i18n="preview_cover">Cover</button>
+            <button type="button" class="preview-toggle" data-preview="step" data-i18n="preview_step">Steps</button>
+            <button type="button" class="preview-toggle" data-preview="conclusion" data-i18n="preview_conclusion">Conclusion</button>
+          </div>
+          <button class="modal-close-btn" id="pdfModalClose" style="color:rgba(255,255,255,0.5);">✕</button>
+        </div>
+      </div>
+
+      <!-- Template Gallery -->
+      <div class="template-gallery" id="templateGallery">
+        <div class="template-gallery-inner" id="templateGalleryInner"></div>
+      </div>
+
+      <div class="ts-split-layout">
+        <div class="ts-settings-pane">
+
+          <!-- Tab Navigation -->
+          <div style="display:flex; border-bottom:2px solid #e2e8f0; background:#f8fafc; padding:0 10px;">
+            <button class="ts-tab active" data-tab="ts-general"><i class="bi bi-sliders"></i> <span
+                data-i18n="tab_export">عام</span></button>
+            <button class="ts-tab" data-tab="ts-cover"><i class="bi bi-file-earmark-richtext"></i> <span
+                data-i18n="tab_cover">الغلاف</span></button>
+            <button class="ts-tab" data-tab="ts-steps"><i class="bi bi-layers"></i> <span
+                data-i18n="tab_steps">الخطوات</span></button>
+            <button class="ts-tab" data-tab="ts-conclusion"><i class="bi bi-flag"></i> <span
+                data-i18n="tab_conclusion">الخاتمة</span></button>
+          </div>
+
+          <div class="modal-body-area" style="overflow-y:auto; padding:16px 20px; flex:1;">
+
+            <!-- ═══ TAB: General ═══ -->
+            <div class="ts-panel active" id="ts-general">
+              <!-- Section description -->
+              <div
+                style="padding:10px 14px; background:linear-gradient(135deg,#eef2ff,#e0e7ff); border-radius:10px; margin-bottom:16px; border:1px solid #c7d2fe;">
+                <div style="font-weight:700; font-size:13px; color:#4338ca; margin-bottom:4px;"><i class="bi bi-info-circle-fill"></i> <span data-i18n="ts_general_title">الإعدادات العامة</span></div>
+                <div style="font-size:12px; color:#4338ca; opacity:0.85; line-height:1.6;" data-i18n="ts_general_desc">هذه الإعدادات تتحكم في الشكل الأساسي لكل الصفحات — تشمل نوع الخط، لون العلامة التجارية، حجم الصفحة، والعناصر اللي تظهر أو تختفي في كل صفحة خطوة.</div>
+              </div>
+
+              <div style="font-weight:700; font-size:13px; color:#475569; margin-bottom:8px;"><i class="bi bi-grid-3x3-gap" style="color:#6366f1;"></i> <span data-i18n="ts_page_template">الصفحة والقالب</span></div>
+              <div class="form-row">
+                <div class="form-col">
+                  <label data-i18n="ts_base_template">القالب الأساسي</label>
+                  <select id="pdfTheme">
+                    <option value="modern" selected>Modern — حديث</option>
+                    <option value="classic">Classic — كلاسيكي</option>
+                    <option value="minimal">Minimal — بسيط</option>
+                  </select>
+                </div>
+                <div class="form-col">
+                  <label data-i18n="ts_page_format">حجم وتنسيق الصفحة</label>
+                  <select id="pdfFormat">
+                    <option value="portrait" selected>A4 طولي — للطباعة والتقارير</option>
+                    <option value="landscape">A4 عرضي — للعروض التقديمية</option>
+                    <option value="square">مربع — للسوشيال ميديا</option>
+                  </select>
+                </div>
+              </div>
+
+              <div style="font-weight:700; font-size:13px; color:#475569; margin:16px 0 8px;"><i class="bi bi-fonts" style="color:#6366f1;"></i> <span data-i18n="ts_font_identity">الخط والهوية البصرية</span></div>
+              <div class="form-row">
+                <div class="form-col">
+                  <label data-i18n="lbl_font">نوع الخط</label>
+                  <div class="font-dropdown" id="fontDropdown">
+                    <div class="font-dropdown-trigger" id="fontDropdownTrigger">
+                      <span class="font-dropdown-preview" id="fontDropdownPreview">Cairo</span>
+                      <i class="bi bi-chevron-down font-dropdown-arrow"></i>
+                    </div>
+                    <div class="font-dropdown-menu" id="fontDropdownMenu">
+                      <div class="font-dropdown-search-wrap">
+                        <i class="bi bi-search"></i>
+                        <input type="text" class="font-dropdown-search" id="fontDropdownSearch" placeholder="ابحث عن خط..." data-i18n-placeholder="ts_font_search_ph">
+                      </div>
+                      <div class="font-dropdown-list" id="fontDropdownList"></div>
+                    </div>
+                  </div>
+                  <input type="hidden" id="pdfFont" value="Cairo">
+                  <input type="text" id="pdfCustomFont" placeholder="اسم الخط المخصص (مثال: Sakkal Majalla)" data-i18n-placeholder="ts_custom_font_ph"
+                    style="width:100%; border:1px solid #ddd; padding:6px 10px; border-radius:6px; font-size:13px; margin-top:6px; display:none; outline:none; color:#333;">
+                  <input type="file" id="pdfCustomFontFile" accept=".ttf,.otf,.woff"
+                    style="width:100%; border:1px dashed #cbd5e1; padding:8px 10px; border-radius:6px; font-size:12px; margin-top:8px; display:none; background:#f8fafc;">
+                </div>
+                <div class="form-col">
+                  <label><span data-i18n="ts_brand_color">لون العلامة الرئيسية</span> <span style="font-weight:400;color:#94a3b8;font-size:11px;" data-i18n="ts_brand_color_desc">(يُستخدم في الأرقام والعناوين والأزرار)</span></label>
+                  <input type="color" id="pdfBrandColor" value="#6366f1"
+                    style="width:100%; height:36px; border:1px solid #ddd; border-radius:6px; cursor:pointer;">
+                </div>
+              </div>
+
+              <div style="font-weight:700; font-size:13px; color:#475569; margin:16px 0 8px;"><i class="bi bi-eye" style="color:#6366f1;"></i> <span data-i18n="ts_step_elements">عناصر صفحات الخطوات</span></div>
+              <div style="padding:12px; background:#f1f5f9; border-radius:8px;">
+                <div style="font-size:12px; color:#64748b; margin-bottom:8px;" data-i18n="ts_step_elements_desc">تحكّم في العناصر اللي تظهر داخل كل صفحة خطوة:</div>
+                <label class="check-label"><input type="checkbox" id="pdfIncludeStepNumbers" checked> <span data-i18n="ts_step_number">رقم الخطوة</span> <span data-i18n="ts_step_number_desc">— يظهر بجانب عنوان كل خطوة</span></label>
+                <label class="check-label"><input type="checkbox" id="pdfIncludeFooter" checked> <span data-i18n="ts_footer_bar">شريط التذييل — يظهر أسفل كل صفحة (رقم الصفحة)</span></label>
+                <label class="check-label"><input type="checkbox" id="pdfIncludeStepUrl"> <span data-i18n="ts_url_bar">رابط السياق — يُظهر النص تحت العنوان وفي تذييل الصفحة (اختياري)</span></label>
+                <label class="check-label"><input type="checkbox" id="pdfIncludeSummary" checked> <span data-i18n="ts_summary_msg">رسالة الملخص — تظهر في صفحة الخاتمة</span></label>
+              </div>
+
+              <!-- Logo / Watermark -->
+              <div style="font-weight:700; font-size:13px; color:#475569; margin:16px 0 8px;"><i class="bi bi-image" style="color:#7c3aed;"></i> <span data-i18n="ts_logo_watermark">اللوجو / العلامة المائية</span></div>
+              <div style="padding:12px; background:#faf5ff; border:1px solid #e9d5ff; border-radius:8px;">
+                <div style="font-size:12px; color:#7c3aed; margin-bottom:8px;" data-i18n="ts_logo_desc">ارفع لوجو ليظهر على صفحات الخطوات (اختياري):</div>
+                <div style="display:flex; gap:8px; align-items:center; margin-bottom:12px;">
+                  <label
+                    style="flex:1; display:flex; align-items:center; gap:6px; cursor:pointer; padding:8px 10px; border:2px dashed #d8b4fe; border-radius:8px; font-size:12px; color:#7c3aed; transition:all .15s;"
+                    id="logoUploadLabel">
+                    <input type="file" id="pdfLogoFile" accept="image/*" style="display:none">
+                    <span id="logoUploadText"><i class="bi bi-cloud-upload"></i> <span data-i18n="ts_upload_logo">اختر صورة اللوجو</span></span>
+                  </label>
+                  <button id="extractBrandBtn" style="display:none; background:linear-gradient(135deg,#7c3aed,#9333ea); color:white; border:none; padding:8px 12px; border-radius:8px; font-size:11px; font-weight:700; cursor:pointer; box-shadow:0 2px 8px rgba(124,58,237,.3); animation:pulse 2s infinite;"><i class="bi bi-magic"></i> <span data-i18n="ts_brand_colors_btn">ألوان البراند</span></button>
+                  <button id="logoRemoveBtn" style="display:none; background:#fecaca; border:none; padding:8px 10px; border-radius:8px; font-size:11px; cursor:pointer; color:#991b1b;" data-i18n="ts_remove_btn">حذف</button>
+                </div>
+                <img id="logoPreview"
+                  style="display:none; max-width:100%; max-height:50px; border-radius:8px; border:1px solid #e9d5ff; margin-bottom:12px; box-shadow:var(--shadow-sm); object-fit:contain;">
+
+                <!-- Brand Palette Panel (shown after extraction) -->
+                <div id="brandPalettePanel" style="display:none; margin-bottom:14px; background:linear-gradient(135deg,#0f172a,#1e293b); border-radius:12px; padding:14px; border:1px solid rgba(255,255,255,0.08);">
+                  <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:10px;">
+                    <div style="font-size:11px; font-weight:700; color:rgba(255,255,255,0.9); display:flex; align-items:center; gap:6px;"><i class="bi bi-palette2"></i> <span data-i18n="ts_extracted_colors">ألوان البراند المستخرجة</span></div>
+                    <button id="brandPaletteClose" style="background:none; border:none; color:rgba(255,255,255,0.3); cursor:pointer; font-size:14px;">✕</button>
+                  </div>
+                  <div id="brandPaletteSwatches" style="display:flex; gap:6px; margin-bottom:10px;"></div>
+                  <div id="brandPaletteContrast" style="font-size:10px; color:rgba(255,255,255,0.5); margin-bottom:10px;"></div>
+                  <div style="display:flex; gap:6px;">
+                    <button id="brandApplyFull" style="flex:1; background:linear-gradient(135deg,#7c3aed,#9333ea); color:white; border:none; padding:7px 10px; border-radius:8px; font-size:11px; font-weight:700; cursor:pointer;"><i class="bi bi-magic"></i> <span data-i18n="ts_apply_full">تطبيق كامل (بما فيه الخلفيات)</span></button>
+                    <button id="brandApplyAccent" style="flex:0 0 auto; background:rgba(255,255,255,0.1); color:rgba(255,255,255,0.8); border:1px solid rgba(255,255,255,0.15); padding:7px 10px; border-radius:8px; font-size:11px; cursor:pointer;" data-i18n="ts_apply_colors">الألوان فقط</button>
+                  </div>
+                </div>
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                  <label style="font-size:11px; font-weight:700; color:#6b21a8; display:flex; flex-direction:column; gap:4px;"><span data-i18n="ts_position">الموضع</span>
+                    <select id="pdfLogoPosition"
+                      style="font-size:11px; padding:6px 8px; border-radius:8px; border:1.5px solid #d8b4fe; background:white;">
+                      <option value="top-right">أعلى يمين</option>
+                      <option value="top-left">أعلى يسار</option>
+                      <option value="bottom-right">أسفل يمين</option>
+                      <option value="bottom-left">أسفل يسار</option>
+                      <option value="center">وسط</option>
+                    </select>
+                  </label>
+                  <label style="font-size:11px; font-weight:700; color:#6b21a8; display:flex; flex-direction:column; gap:4px;"><span data-i18n="ts_display_style">نمط العرض (احترافي ✨)</span>
+                    <select id="pdfLogoStyle"
+                      style="font-size:11px; padding:6px 8px; border-radius:8px; border:1.5px solid #d8b4fe; background:white;">
+                      <option value="premium-glass">زجاجي احترافي (Modern Glass)</option>
+                      <option value="premium-floating">عائم مع ظل (3D Floating)</option>
+                      <option value="premium-subtle">خفيف جداً (Elegant Subtle)</option>
+                      <option value="premium-solid">واضح (Modern Solid)</option>
+                      <option value="glass">زجاجي بسيط</option>
+                      <option value="floating">عائم بسيط</option>
+                      <option value="subtle">خفيف</option>
+                      <option value="solid">واضح</option>
+                    </select>
+                  </label>
+                  <label style="font-size:11px; font-weight:700; color:#6b21a8; display:flex; flex-direction:column; gap:4px; grid-column:span 2;"><span data-i18n="ts_logo_size">حجم اللوجو</span>
+                    <input type="range" id="pdfLogoSize" min="30" max="150" value="60"
+                      style="width:100%; margin-top:4px; accent-color:#7c3aed;">
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            <!-- ═══ TAB: Cover ═══ -->
+            <div class="ts-panel" id="ts-cover" style="display:none;">
+              <!-- Designer override notice -->
+              <div id="coverDesignerNotice"
+                style="display:none; padding:10px 14px; background:linear-gradient(135deg,#fef3c7,#fef9c3); border-radius:10px; margin-bottom:14px; border:1px solid #fcd34d;">
+                <div style="font-weight:700; font-size:12px; color:#92400e;"><i class="bi bi-exclamation-triangle-fill"></i> <span data-i18n="ts_custom_cover_title">تم تصميم غلاف مخصص في المحرر البصري</span></div>
+                <div style="font-size:11px; color:#92400e; opacity:0.85; margin-top:3px; line-height:1.5;" data-i18n="ts_custom_cover_desc">الإعدادات أدناه خاصة بالغلاف الافتراضي فقط. بما أنك صممت غلاف مخصص في المحرر البصري (Visual Designer)، سيتم استخدامه بدلاً من هذه الإعدادات عند التصدير.</div>
+              </div>
+
+              <label class="check-label" style="font-weight:700; margin-bottom:12px; font-size:14px;">
+                <input type="checkbox" id="pdfIncludeCover" checked> <span data-i18n="ts_enable_cover">تفعيل صفحة الغلاف</span>
+              </label>
+
+              <div id="coverSettings">
+                <!-- Section description -->
+                <div
+                  style="padding:8px 12px; background:#f0fdf4; border-radius:8px; margin-bottom:14px; border:1px solid #bbf7d0;">
+                  <div style="font-size:12px; color:#166534; line-height:1.6; display:flex; gap:8px; align-items:flex-start;">
+                    <i class="bi bi-lightbulb" style="flex-shrink:0;"></i>
+                    <span data-i18n-html="cover_default_intro_html"></span>
+                  </div>
+                </div>
+
+                <div style="font-weight:700; font-size:13px; color:#475569; margin-bottom:8px;"><i
+                    class="bi bi-pencil-square" style="color:#6366f1;"></i> <span data-i18n="cover_texts_section">Cover text</span></div>
+                <div style="display:flex; flex-direction:column; gap:8px; margin-bottom:16px;">
+                  <div>
+                    <label
+                      style="font-size:12px; font-weight:600; color:#475569; margin-bottom:3px; display:block;" data-i18n="cover_title_lbl">Main title</label>
+                    <input type="text" id="pdfCoverTitle" data-i18n-placeholder="cover_title_ph" placeholder="Uses guide name if empty"
+                      style="width:100%; border:1px solid #ddd; padding:8px 12px; border-radius:8px; font-size:13px; outline:none; color:#333;">
+                  </div>
+                  <div>
+                    <label
+                      style="font-size:12px; font-weight:600; color:#475569; margin-bottom:3px; display:block;"><span data-i18n="cover_subtitle_lbl">Subtitle</span> <span style="font-weight:400;color:#94a3b8;" data-i18n="cover_subtitle_hint">(author or short description)</span></label>
+                    <input type="text" id="pdfCoverSubtitle" data-i18n-placeholder="cover_subtitle_ph" placeholder="e.g. By Jane Doe — v2.0"
+                      style="width:100%; border:1px solid #ddd; padding:8px 12px; border-radius:8px; font-size:13px; outline:none; color:#333;">
+                  </div>
+                  <div>
+                    <label style="font-size:12px; font-weight:600; color:#475569; margin-bottom:3px; display:block;"><span data-i18n="ts_badge_text">نص الشارة</span> <span style="font-weight:400;color:#94a3b8;" data-i18n="ts_badge_desc">(الشارة الصغيرة أعلى العنوان)</span></label>
+                    <input type="text" id="pdfCoverBadge" placeholder="نص الشارة" data-i18n-placeholder="ts_badge_text_ph" value="Interactive Guide"
+                      style="width:100%; border:1px solid #ddd; padding:8px 12px; border-radius:8px; font-size:13px; outline:none; color:#333;">
+                  </div>
+                </div>
+
+                <div style="font-weight:700; font-size:13px; color:#475569; margin-bottom:8px;"><i class="bi bi-palette" style="color:#6366f1;"></i> <span data-i18n="ts_cover_colors">ألوان الغلاف</span></div>
+                <div class="form-row">
+                  <div class="form-col"><label><span data-i18n="ts_bg_primary">خلفية أساسية</span> <span style="font-weight:400;color:#94a3b8;font-size:10px;" data-i18n="ts_bg_primary_desc">(الجزء العلوي من التدرج)</span></label><input type="color" id="pdfCoverBg" value="#0f172a"
+                      style="width:100%; height:36px; border:1px solid #ddd; border-radius:6px; cursor:pointer;"></div>
+                  <div class="form-col"><label><span data-i18n="ts_bg_secondary">خلفية ثانوية</span> <span style="font-weight:400;color:#94a3b8;font-size:10px;" data-i18n="ts_bg_secondary_desc">(الجزء السفلي من التدرج)</span></label><input type="color" id="pdfCoverBg2" value="#334155"
+                      style="width:100%; height:36px; border:1px solid #ddd; border-radius:6px; cursor:pointer;"></div>
+                </div>
+                <div class="form-row" style="margin-top:8px;">
+                  <div class="form-col"><label data-i18n="ts_title_color">لون العنوان</label><input type="color" id="pdfCoverTitleColor" value="#ffffff" style="width:100%; height:36px; border:1px solid #ddd; border-radius:6px; cursor:pointer;"></div>
+                  <div class="form-col"><label data-i18n="ts_subtitle_color">لون النص الفرعي</label><input type="color" id="pdfCoverSubColor" value="#94a3b8" style="width:100%; height:36px; border:1px solid #ddd; border-radius:6px; cursor:pointer;"></div>
+                </div>
+
+                <div style="font-weight:700; font-size:13px; color:#475569; margin:16px 0 8px;"><i class="bi bi-layout-text-sidebar-reverse" style="color:#6366f1;"></i> <span data-i18n="ts_cover_elements">عناصر الغلاف</span></div>
+                <div style="padding:10px 12px; background:#f8fafc; border-radius:8px; border:1px solid #e2e8f0;">
+                  <div style="font-size:11px; color:#64748b; margin-bottom:6px;" data-i18n="ts_cover_elements_desc">اختر العناصر اللي تظهر في صفحة الغلاف:</div>
+                  <label class="check-label"><input type="checkbox" id="pdfCoverShowBadge" checked> <span data-i18n="ts_cover_badge">الشارة العلوية — النص الصغير أعلى العنوان</span></label>
+                  <label class="check-label"><input type="checkbox" id="pdfCoverShowStats" checked> <span data-i18n="ts_cover_stats">الإحصائيات — عدد الخطوات وتاريخ الإنشاء</span></label>
+                  <label class="check-label"><input type="checkbox" id="pdfCoverShowBrand" checked> <span data-i18n="ts_cover_brand">علامة Steptut — شعار التطبيق أسفل الغلاف</span></label>
+                  <label class="check-label"><input type="checkbox" id="pdfCoverShowDivider" checked> <span data-i18n="ts_cover_divider">خط الفاصل — الخط الزخرفي بين العنوان والإحصائيات</span></label>
+                </div>
+
+                <!-- Logo on Cover -->
+                <div style="font-weight:700; font-size:13px; color:#475569; margin:16px 0 8px;"><i class="bi bi-image" style="color:#7c3aed;"></i> <span data-i18n="ts_cover_logo">اللوجو على الغلاف</span></div>
+                <div style="padding:12px; background:linear-gradient(135deg,#faf5ff,#f5f3ff); border-radius:10px; border:1px solid #e9d5ff; margin-bottom:16px;">
+                  <div id="coverLogoHint" style="font-size:11px; color:#7c3aed; margin-bottom:8px;">
+                    <span id="coverLogoStatus" data-i18n="ts_cover_logo_none">لم يتم رفع لوجو بعد — ارفع لوجو من قسم "اللوجو / العلامة المائية" أعلاه أولاً.</span>
+                  </div>
+                  <label class="check-label" style="font-weight:600; margin-bottom:10px;">
+                    <input type="checkbox" id="pdfCoverShowLogo" checked> <span data-i18n="ts_cover_show_logo">إظهار اللوجو على صفحة الغلاف</span>
+                  </label>
+                  <div id="coverLogoSettings">
+                    <div class="form-row" style="margin-bottom:8px;">
+                      <div class="form-col">
+                        <label style="font-size:11px; font-weight:600; color:#6b21a8;" data-i18n="ts_cover_logo_pos">موضع اللوجو</label>
+                        <select id="pdfCoverLogoPosition" style="font-size:11px; padding:6px 8px; border-radius:8px; border:1.5px solid #d8b4fe; background:white; width:100%;">
+                          <option value="top-center" selected>أعلى الوسط</option>
+                          <option value="top-right">أعلى يمين</option>
+                          <option value="top-left">أعلى يسار</option>
+                          <option value="above-title">فوق العنوان مباشرة</option>
+                        </select>
+                      </div>
+                      <div class="form-col">
+                        <label style="font-size:11px; font-weight:600; color:#6b21a8;"><span data-i18n="ts_cover_logo_size">حجم اللوجو:</span> <span id="coverLogoSizeVal" style="color:#7c3aed;">70px</span></label>
+                        <input type="range" id="pdfCoverLogoSize" min="30" max="150" value="70" style="width:100%; accent-color:#7c3aed;">
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Pattern / Decoration for Cover -->
+                <div style="font-weight:700; font-size:13px; color:#475569; margin:16px 0 8px;"><i class="bi bi-brush" style="color:#7c3aed;"></i> <span data-i18n="ts_cover_pattern">زخرفة / نمط الغلاف</span></div>
+                <div style="padding:12px; background:linear-gradient(135deg,#faf5ff,#f5f3ff); border-radius:10px; border:1px solid #e9d5ff;">
+                  <div style="font-size:11px; color:#7c3aed; margin-bottom:8px;" data-i18n="ts_cover_pattern_desc">أضف نمط زخرفي على خلفية الغلاف لمظهر أكثر احترافية:</div>
+                  <label class="check-label" style="font-weight:600; margin-bottom:10px;">
+                    <input type="checkbox" id="pdfCoverPatternEnabled"> <span data-i18n="ts_enable_pattern">تفعيل الزخرفة على الغلاف</span>
+                  </label>
+                  <div id="coverPatternSettings" style="display:none;">
+                    <div class="form-row" style="margin-bottom:8px;">
+                      <div class="form-col">
+                        <label style="font-size:11px; font-weight:600; color:#6b21a8;" data-i18n="ts_pattern_type">نوع الزخرفة</label>
+                        <select id="pdfCoverPatternType" style="font-size:11px; padding:6px 8px; border-radius:8px; border:1.5px solid #d8b4fe; background:white; width:100%;">
+                          <option value="dots">نقاط</option>
+                          <option value="grid">شبكة</option>
+                          <option value="diagonal">خطوط مائلة</option>
+                          <option value="waves" selected>أمواج</option>
+                          <option value="diamonds">معيّنات</option>
+                          <option value="triangles">مثلثات</option>
+                          <option value="crosses">صلبان</option>
+                          <option value="hexagons">سداسيات</option>
+                          <option value="zigzag">متعرج</option>
+                          <option value="circles">دوائر</option>
+                          <option value="confetti">قصاصات</option>
+                        </select>
+                      </div>
+                      <div class="form-col">
+                        <label style="font-size:11px; font-weight:600; color:#6b21a8;" data-i18n="ts_pattern_color">لون النمط</label>
+                        <input type="color" id="pdfCoverPatternColor" value="#818cf8"
+                          style="width:100%; height:32px; border:1px solid #d8b4fe; border-radius:6px; cursor:pointer;">
+                      </div>
+                    </div>
+                    <div class="form-row">
+                      <div class="form-col">
+                        <label style="font-size:11px; font-weight:600; color:#6b21a8;"><span data-i18n="ts_pattern_opacity">الشفافية:</span> <span id="coverPatternOpacityVal" style="color:#7c3aed;">15%</span></label>
+                        <input type="range" id="pdfCoverPatternOpacity" min="5" max="50" value="15" style="width:100%; accent-color:#7c3aed;">
+                      </div>
+                      <div class="form-col">
+                        <label style="font-size:11px; font-weight:600; color:#6b21a8;"><span data-i18n="ts_pattern_size">حجم النمط:</span> <span id="coverPatternScaleVal" style="color:#7c3aed;">30px</span></label>
+                        <input type="range" id="pdfCoverPatternScale" min="10" max="80" value="30" style="width:100%; accent-color:#7c3aed;">
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- ═══ TAB: Steps ═══ -->
+            <div class="ts-panel" id="ts-steps" style="display:none;">
+              <!-- Section description -->
+              <div style="padding:10px 14px; background:linear-gradient(135deg,#eef2ff,#e0e7ff); border-radius:10px; margin-bottom:16px; border:1px solid #c7d2fe;">
+                <div style="font-size:12px; color:#4338ca; line-height:1.6;" data-i18n="ts_steps_desc"><i class="bi bi-info-circle-fill"></i> هنا تتحكم في شكل صفحات الخطوات — كل خطوة تظهر في صفحة مستقلة تحتوي على رقم الخطوة، العنوان، ولقطة الشاشة.</div>
+              </div>
+
+              <div style="font-weight:700; font-size:13px; color:#475569; margin-bottom:8px;"><i class="bi bi-palette" style="color:#6366f1;"></i> <span data-i18n="ts_step_card_colors">ألوان كارت الخطوة</span></div>
+              <div class="form-row">
+                <div class="form-col"><label data-i18n="ts_card_bg">خلفية الكارت</label><input type="color" id="pdfStepCardBg" value="#ffffff"
+                    style="width:100%; height:36px; border:1px solid #ddd; border-radius:6px; cursor:pointer;"></div>
+                <div class="form-col"><label data-i18n="ts_card_border">لون الحدود</label><input type="color" id="pdfStepBorderColor"
+                    value="#e2e8f0"
+                    style="width:100%; height:36px; border:1px solid #ddd; border-radius:6px; cursor:pointer;"></div>
+              </div>
+              <div class="form-row" style="margin-top:8px;">
+                <div class="form-col"><label data-i18n="ts_step_title_color">لون عنوان الخطوة</label><input type="color" id="pdfStepTitleColor" value="#1e293b" style="width:100%; height:36px; border:1px solid #ddd; border-radius:6px; cursor:pointer;"></div>
+                <div class="form-col"><label data-i18n="ts_img_bg">خلفية منطقة الصورة</label><input type="color" id="pdfStepImgBg" value="#f8fafc" style="width:100%; height:36px; border:1px solid #ddd; border-radius:6px; cursor:pointer;"></div>
+              </div>
+
+              <div style="font-weight:700; font-size:13px; color:#475569; margin:16px 0 8px;"><i class="bi bi-hash" style="color:#6366f1;"></i> <span data-i18n="ts_step_num_shape">شكل رقم الخطوة</span></div>
+              <div style="font-size:11px; color:#64748b; margin-bottom:6px;" data-i18n="ts_step_num_desc">الشكل اللي يظهر فيه رقم كل خطوة بجانب العنوان:</div>
+              <div class="form-row">
+                <div class="form-col"><label data-i18n="ts_shape">الشكل</label><select id="pdfStepNumShape">
+                    <option value="rounded" selected>مربع مدور</option>
+                    <option value="circle">دائري</option>
+                    <option value="pill">كبسولة</option>
+                    <option value="none">بدون خلفية</option>
+                  </select></div>
+                <div class="form-col"><label data-i18n="ts_num_bg">لون خلفية الرقم</label><input type="color" id="pdfStepNumBg"
+                    value="#6366f1"
+                    style="width:100%; height:36px; border:1px solid #ddd; border-radius:6px; cursor:pointer;"></div>
+              </div>
+
+              <div style="font-weight:700; font-size:13px; color:#475569; margin:16px 0 8px;"><i class="bi bi-aspect-ratio" style="color:#6366f1;"></i> <span data-i18n="ts_layout">التخطيط العام</span></div>
+              <div class="form-row">
+                <div class="form-col">
+                  <label><span data-i18n="ts_card_radius">استدارة زوايا الكارت:</span> <span id="pdfStepRadiusVal" style="color:#6366f1; font-weight:700;">12px</span></label>
+                  <input type="range" id="pdfStepRadius" min="0" max="24" value="12" style="width:100%;">
+                </div>
+                <div class="form-col"><label data-i18n="ts_page_bg">خلفية الصفحة كاملة</label><input type="color" id="pdfBgColor" value="#ffffff" style="width:100%; height:36px; border:1px solid #ddd; border-radius:6px; cursor:pointer;"></div>
+              </div>
+              <div class="form-row" style="margin-top:8px;">
+                <div class="form-col"><label data-i18n="ts_txt_primary">Primary text color</label><input type="color" id="pdfTextColor"
+                    value="#0f172a"
+                    style="width:100%; height:36px; border:1px solid #ddd; border-radius:6px; cursor:pointer;"></div>
+                <div class="form-col"><label data-i18n="ts_txt_secondary">Secondary text (description)</label><input type="color" id="pdfStepDescColor"
+                    value="#475569"
+                    style="width:100%; height:36px; border:1px solid #ddd; border-radius:6px; cursor:pointer;"></div>
+              </div>
+
+              <div style="font-weight:700; font-size:13px; color:#475569; margin:16px 0 8px;"><i class="bi bi-list-ul"
+                  style="color:#6366f1;"></i> <span data-i18n="page_addons_section">Page extras</span></div>
+              <div style="padding:10px 12px; background:#f8fafc; border-radius:8px; border:1px solid #e2e8f0;">
+                <label class="check-label"><input type="checkbox" id="pdfIncludeToc" checked> <span data-i18n="include_toc_label">Show table of contents</span></label>
+              </div>
+
+            </div>
+
+            <!-- ═══ TAB: Conclusion ═══ -->
+            <div class="ts-panel" id="ts-conclusion" style="display:none;">
+              <!-- Designer override notice -->
+              <div id="conclusionDesignerNotice"
+                style="display:none; padding:10px 14px; background:linear-gradient(135deg,#fef3c7,#fef9c3); border-radius:10px; margin-bottom:14px; border:1px solid #fcd34d;">
+                <div style="font-weight:700; font-size:12px; color:#92400e;"><i
+                    class="bi bi-exclamation-triangle-fill"></i> <span data-i18n="ts_conclusion_designer_warn_title">Custom conclusion in Visual Editor</span></div>
+                <div style="font-size:11px; color:#92400e; opacity:0.85; margin-top:3px; line-height:1.5;" data-i18n="ts_conclusion_designer_warn_desc">Visual Editor design will be used on export.</div>
+              </div>
+
+              <label class="check-label" style="font-weight:700; margin-bottom:12px; font-size:14px;">
+                <input type="checkbox" id="pdfIncludeConclusion" checked> <span data-i18n="ts_enable_conclusion_page">Enable conclusion page</span>
+              </label>
+              <div id="conclusionSettings">
+                <!-- Section description -->
+                <div style="padding:8px 12px; background:#f0fdf4; border-radius:8px; margin-bottom:14px; border:1px solid #bbf7d0;">
+                  <div style="font-size:12px; color:#166534; line-height:1.6;" data-i18n="ts_conclusion_desc"><i class="bi bi-lightbulb"></i> صفحة الخاتمة هي آخر صفحة في الشرح — تعرض رسالة نجاح وملخص للخطوات. تقدر تخصص النصوص والألوان هنا، أو تستخدم المحرر البصري لتصميم خاتمة حرة.</div>
+                </div>
+
+                <div style="font-weight:700; font-size:13px; color:#475569; margin-bottom:8px;"><i class="bi bi-pencil-square" style="color:#6366f1;"></i> <span data-i18n="ts_conclusion_content">محتوى الخاتمة</span></div>
+                <div style="display:flex; flex-direction:column; gap:8px; margin-bottom:16px;">
+                  <div>
+                    <label style="font-size:12px; font-weight:600; color:#475569; margin-bottom:3px; display:block;"><span data-i18n="ts_icon_label">الأيقونة</span> <span style="font-weight:400;color:#94a3b8;" data-i18n="ts_icon_subtitle">(Emoji يظهر كبير في الأعلى)</span></label>
+                    <input type="text" id="pdfConclusionIcon" value="✅" placeholder="أيقونة" data-i18n-placeholder="ts_icon_ph"
+                      style="width:100%; border:1px solid #ddd; padding:8px 12px; border-radius:8px; font-size:13px; outline:none; color:#333;">
+                  </div>
+                  <div>
+                    <label style="font-size:12px; font-weight:600; color:#475569; margin-bottom:3px; display:block;" data-i18n="ts_conclusion_title_lbl">عنوان الخاتمة</label>
+                    <input type="text" id="pdfConclusionTitle" value="Successfully Completed!" placeholder="عنوان الخاتمة" data-i18n-placeholder="ts_conclusion_title_ph"
+                      style="width:100%; border:1px solid #ddd; padding:8px 12px; border-radius:8px; font-size:13px; outline:none; color:#333;">
+                  </div>
+                  <div>
+                    <label style="font-size:12px; font-weight:600; color:#475569; margin-bottom:3px; display:block;"><span data-i18n="ts_extra_msg">رسالة إضافية</span> <span style="font-weight:400;color:#94a3b8;" data-i18n="ts_optional">(اختياري)</span></label>
+                    <input type="text" id="pdfConclusionMessage" placeholder="مثال: شكراً لاتباعك الدليل!" data-i18n-placeholder="ts_extra_msg_ph"
+                      style="width:100%; border:1px solid #ddd; padding:8px 12px; border-radius:8px; font-size:13px; outline:none; color:#333;">
+                  </div>
+                </div>
+
+                <div style="font-weight:700; font-size:13px; color:#475569; margin-bottom:8px;"><i class="bi bi-bar-chart" style="color:#6366f1;"></i> <span data-i18n="ts_auto_summary">رسالة الملخص التلقائي</span></div>
+                <div style="background:#f8fafc; padding:12px; border-radius:8px; border:1px solid #e2e8f0; margin-bottom:16px;">
+                  <label class="check-label" style="margin-bottom:8px;"><input type="checkbox" id="pdfConclusionShowSummary" checked> <span data-i18n="ts_show_summary_lbl">إظهار رسالة ملخص عدد الخطوات</span></label>
+                  <div>
+                    <label style="font-size:12px; font-weight:600; color:#475569; margin-bottom:3px; display:block;" data-i18n="ts_msg_text">نص الرسالة</label>
+                    <input type="text" id="pdfSummaryText" placeholder="هذا الدليل يحتوي على {count} خطوة لإكمال المهمة." data-i18n-placeholder="ts_summary_ph"
+                      style="width:100%; border:1px solid #ddd; padding:8px 12px; border-radius:8px; font-size:13px; outline:none; color:#333;">
+                  </div>
+                  <div style="font-size:11px; color:#94a3b8; margin-top:6px; line-height:1.5;"><span data-i18n="ts_summary_info_1">اكتب النص واستخدم</span> <code style="background:#e2e8f0; padding:1px 4px; border-radius:3px;">{count}</code> <span data-i18n="ts_summary_info_2">في أي مكان وسيتم استبدالها بعدد الخطوات تلقائياً.</span><br><span data-i18n="ts_summary_info_ex">مثال: "تعلمت {count} خطوة بنجاح!"</span></div>
+                </div>
+
+                <div style="font-weight:700; font-size:13px; color:#475569; margin-bottom:8px;"><i class="bi bi-palette" style="color:#6366f1;"></i> <span data-i18n="ts_conclusion_colors">ألوان الخاتمة</span></div>
+                <div class="form-row">
+                  <div class="form-col"><label data-i18n="ts_conclusion_bg">خلفية الخاتمة</label><input type="color" id="pdfConclusionBg" value="#ffffff" style="width:100%; height:36px; border:1px solid #ddd; border-radius:6px; cursor:pointer;"></div>
+                  <div class="form-col"><label data-i18n="ts_conclusion_text_color">لون النص</label><input type="color" id="pdfConclusionTextColor" value="#1e293b" style="width:100%; height:36px; border:1px solid #ddd; border-radius:6px; cursor:pointer;"></div>
+                </div>
+                <label class="check-label" style="margin-top:12px;"><input type="checkbox" id="pdfConclusionShowBrand" checked> <span data-i18n="ts_show_brand_concl">إظهار شعار Steptut أسفل الخاتمة</span></label>
+
+                <!-- Logo on Conclusion -->
+                <div style="font-weight:700; font-size:13px; color:#475569; margin:16px 0 8px;"><i class="bi bi-image" style="color:#7c3aed;"></i> <span data-i18n="ts_logo_concl">اللوجو على الخاتمة</span></div>
+                <div style="padding:12px; background:linear-gradient(135deg,#faf5ff,#f5f3ff); border-radius:10px; border:1px solid #e9d5ff; margin-bottom:16px;">
+                  <div id="conclLogoHint" style="font-size:11px; color:#7c3aed; margin-bottom:8px;">
+                    <span id="conclLogoStatus" data-i18n="ts_concl_logo_none">لم يتم رفع لوجو بعد — ارفع لوجو من قسم "اللوجو / العلامة المائية" أعلاه أولاً.</span>
+                  </div>
+                  <label class="check-label" style="font-weight:600; margin-bottom:10px;">
+                    <input type="checkbox" id="pdfConclShowLogo"> <span data-i18n="ts_show_logo_concl">إظهار اللوجو على صفحة الخاتمة</span>
+                  </label>
+                  <div id="conclLogoSettings">
+                    <div class="form-row" style="margin-bottom:8px;">
+                      <div class="form-col">
+                        <label style="font-size:11px; font-weight:600; color:#6b21a8;">موضع اللوجو</label>
+                        <select id="pdfConclLogoPosition" style="font-size:11px; padding:6px 8px; border-radius:8px; border:1.5px solid #d8b4fe; background:white; width:100%;">
+                          <option value="above-icon" selected>فوق الأيقونة</option>
+                          <option value="below-brand">أسفل البراند</option>
+                          <option value="top-right">أعلى يمين</option>
+                          <option value="top-left">أعلى يسار</option>
+                        </select>
+                      </div>
+                      <div class="form-col">
+                        <label style="font-size:11px; font-weight:600; color:#6b21a8;">حجم اللوجو: <span id="conclLogoSizeVal" style="color:#7c3aed;">50px</span></label>
+                        <input type="range" id="pdfConclLogoSize" min="30" max="120" value="50" style="width:100%; accent-color:#7c3aed;">
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Pattern / Decoration for Conclusion -->
+                <div style="font-weight:700; font-size:13px; color:#475569; margin:16px 0 8px;"><i class="bi bi-brush" style="color:#7c3aed;"></i> <span data-i18n="ts_concl_pattern">زخرفة / نمط الخاتمة</span></div>
+                <div style="padding:12px; background:linear-gradient(135deg,#faf5ff,#f5f3ff); border-radius:10px; border:1px solid #e9d5ff;">
+                  <div style="font-size:11px; color:#7c3aed; margin-bottom:8px;" data-i18n="ts_concl_pattern_desc">أضف نمط زخرفي على خلفية الخاتمة:</div>
+                  <label class="check-label" style="font-weight:600; margin-bottom:10px;">
+                    <input type="checkbox" id="pdfConclPatternEnabled"> <span data-i18n="ts_enable_concl_pattern">تفعيل الزخرفة على الخاتمة</span>
+                  </label>
+                  <div id="conclPatternSettings" style="display:none;">
+                    <div class="form-row" style="margin-bottom:8px;">
+                      <div class="form-col">
+                        <label style="font-size:11px; font-weight:600; color:#6b21a8;">نوع الزخرفة</label>
+                        <select id="pdfConclPatternType" style="font-size:11px; padding:6px 8px; border-radius:8px; border:1.5px solid #d8b4fe; background:white; width:100%;">
+                          <option value="dots">نقاط</option>
+                          <option value="grid">شبكة</option>
+                          <option value="diagonal">خطوط مائلة</option>
+                          <option value="waves" selected>أمواج</option>
+                          <option value="diamonds">معيّنات</option>
+                          <option value="triangles">مثلثات</option>
+                          <option value="crosses">صلبان</option>
+                          <option value="hexagons">سداسيات</option>
+                          <option value="zigzag">متعرج</option>
+                          <option value="circles">دوائر</option>
+                          <option value="confetti">قصاصات</option>
+                        </select>
+                      </div>
+                      <div class="form-col">
+                        <label style="font-size:11px; font-weight:600; color:#6b21a8;">لون النمط</label>
+                        <input type="color" id="pdfConclPatternColor" value="#818cf8"
+                          style="width:100%; height:32px; border:1px solid #d8b4fe; border-radius:6px; cursor:pointer;">
+                      </div>
+                    </div>
+                    <div class="form-row">
+                      <div class="form-col">
+                        <label style="font-size:11px; font-weight:600; color:#6b21a8;">الشفافية: <span id="conclPatternOpacityVal" style="color:#7c3aed;">15%</span></label>
+                        <input type="range" id="pdfConclPatternOpacity" min="5" max="50" value="15" style="width:100%; accent-color:#7c3aed;">
+                      </div>
+                      <div class="form-col">
+                        <label style="font-size:11px; font-weight:600; color:#6b21a8;">حجم النمط: <span id="conclPatternScaleVal" style="color:#7c3aed;">30px</span></label>
+                        <input type="range" id="pdfConclPatternScale" min="10" max="80" value="30" style="width:100%; accent-color:#7c3aed;">
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Progress -->
+            <div class="progress-area" id="exportProgress">
+              <div class="progress-track">
+                <div class="progress-fill" id="progressBar"></div>
+              </div>
+              <small id="progressText" data-i18n="ts_preparing">جاري التحضير...</small>
+            </div>
+          </div>
+
+        </div><!-- end ts-settings-pane -->
+
+        <div class="ts-preview-pane">
+          <div class="ts-preview-header">
+            <span><i class="bi bi-eye"></i> <span data-i18n="ts_live_preview">معاينة حية</span></span>
+            <div class="preview-zoom-controls">
+              <button class="preview-zoom-btn" id="previewZoomOut" title="تصغير" data-i18n-title="zoom_out"><i class="bi bi-dash"></i></button>
+              <button class="preview-zoom-btn" id="previewZoomReset" title="إعادة تعيين" data-i18n-title="zoom_reset" style="font-size:10px;width:auto;padding:0 6px;">100%</button>
+              <button class="preview-zoom-btn" id="previewZoomIn" title="تكبير" data-i18n-title="zoom_in"><i class="bi bi-plus"></i></button>
+            </div>
+          </div>
+          <div class="ts-preview-iframe-wrap">
+            <iframe id="livePreviewFrame" class="ts-preview-iframe" sandbox="allow-same-origin"></iframe>
+          </div>
+        </div>
+      </div><!-- end ts-split-layout -->
+
+      <div class="modal-footer-bar">
+        <button class="btn-cancel" id="pdfModalCancel" data-i18n="cancel_btn">إلغاء</button>
+        <button class="btn-html-export" id="confirmHtmlExport"><i class="bi bi-filetype-html"></i> HTML</button>
+        <button class="btn-primary-action" id="confirmPptxExport" style="background:#ea580c;"><i class="bi bi-file-earmark-slides"></i> PPTX</button>
+        <button class="btn-primary-action" id="confirmPdfExport"><i class="bi bi-download"></i> <span data-i18n="ts_export_pdf">تصدير PDF</span></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Annotation Modal -->
+  <div class="modal-overlay" id="annModalOverlay">
+    <div class="modal-box modal-fullscreen">
+      <div class="ann-toolbar">
+        <div class="ann-toolbar-right">
+          <span class="ann-title"><i class="bi bi-pencil-square"></i> <span data-i18n="ann_title">تعليقات</span></span>
+          <span class="nav-sep"></span>
+          <div class="ann-tools-group">
+            <button class="ann-tool-btn active" data-tool="arrow" title="سهم" data-i18n-title="ann_arrow"><i class="bi bi-arrow-up-right"></i></button>
+            <button class="ann-tool-btn" data-tool="rect" title="مستطيل" data-i18n-title="ann_rect"><i class="bi bi-square"></i></button>
+            <button class="ann-tool-btn" data-tool="circle" title="دائرة" data-i18n-title="ann_circle"><i class="bi bi-circle"></i></button>
+            <button class="ann-tool-btn" data-tool="text" title="نص" data-i18n-title="ann_text"><i class="bi bi-fonts"></i></button>
+            <button class="ann-tool-btn" data-tool="number" title="رقم" data-i18n-title="ann_number"><i class="bi bi-1-circle"></i></button>
+            <button class="ann-tool-btn" data-tool="highlight" title="تمييز" data-i18n-title="ann_highlight"><i class="bi bi-highlighter"></i></button>
+            <button class="ann-tool-btn" data-tool="blur" title="تمويه (بلور)" data-i18n-title="ann_blur"><i class="bi bi-droplet-half"></i></button>
+          </div>
+          <span class="nav-sep"></span>
+          <input type="color" id="annColor" value="#e74c3c" class="ann-color-pick">
+          <input type="range" id="annSize" min="1" max="10" value="3" class="ann-size-range">
+        </div>
+        <div class="ann-toolbar-left">
+          <button class="nav-btn" id="annUndo"><i class="bi bi-arrow-counterclockwise"></i></button>
+          <button class="nav-btn nav-btn-danger-outline" id="annClear"><i class="bi bi-trash"></i></button>
+          <span class="nav-sep"></span>
+          <button type="button" class="nav-btn" id="annCancel" data-i18n="cancel_btn">Cancel</button>
+          <button type="button" class="nav-btn nav-btn-success" id="annSave"><i class="bi bi-check-lg"></i> <span data-i18n="ann_save">Save</span></button>
+        </div>
+      </div>
+      <div class="ann-canvas-area">
+        <canvas id="annotationCanvas"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════════
+       GIF EDITOR MODAL
+  ═══════════════════════════════════════════════════════════ -->
+  <div class="modal-overlay" id="gifModalOverlay">
+    <div class="modal-box ts-modal-wide">
+      <div class="modal-header-bar" style="background:linear-gradient(135deg,#7c3aed,#a855f7); color:white;">
+        <h5 style="color:white;"><i class="bi bi-filetype-gif"></i> <span data-i18n="gif_export_settings_title">GIF export</span></h5>
+        <button class="modal-close-btn" id="gifModalClose" style="color:rgba(255,255,255,0.7);">✕</button>
+      </div>
+
+      <!-- Video Status Banner -->
+      <div id="gifVideoBanner"
+        style="display:none; padding:10px 20px; background:linear-gradient(135deg,#065f46,#047857); color:#a7f3d0; font-size:12px; font-weight:600; display:flex; align-items:center; gap:8px;">
+        <i class="bi bi-camera-video-fill"></i>
+        <span id="gifVideoBannerText" data-i18n="gif_video_banner_text">Video available for export</span>
+      </div>
+
+      <div class="ts-split-layout">
+        <div class="ts-settings-pane" style="min-width:320px;">
+          <div class="modal-body-area" style="overflow-y:auto; padding:16px 20px; flex:1;">
+
+            <div style="font-weight:700; font-size:14px; color:#1e293b; margin-bottom:12px;"><i class="bi bi-mouse2"></i> <span data-i18n="gif_click_effect">تأثير النقرة</span></div>
+            <div class="form-row">
+              <div class="form-col">
+                <label data-i18n="gif_effect_style">نمط التأثير</label>
+                <select id="gifClickStyle">
+                  <option value="ripple" selected data-i18n="gif_ripple">موجة (Ripple)</option>
+                  <option value="pulse" data-i18n="gif_pulse">نبض (Pulse)</option>
+                  <option value="spotlight" data-i18n="gif_spotlight">تسليط ضوء (Spotlight)</option>
+                  <option value="none" data-i18n="gif_no_effect">بدون تأثير</option>
+                </select>
+              </div>
+              <div class="form-col">
+                <label data-i18n="gif_effect_color">لون التأثير</label>
+                <input type="color" id="gifClickColor" value="#4f46e5"
+                  style="width:100%; height:36px; border:1px solid #ddd; border-radius:6px; cursor:pointer;">
+              </div>
+            </div>
+
+            <div class="form-row" style="margin-top:8px;">
+              <div class="form-col">
+                <label><span data-i18n="gif_dot_size">حجم النقطة:</span> <span id="gifDotSizeVal" style="color:#7c3aed;font-weight:700;">8px</span></label>
+                <input type="range" id="gifDotSize" min="4" max="20" value="8" style="width:100%;">
+              </div>
+              <div class="form-col">
+                <label><span data-i18n="gif_ripple_size">حجم الموجة:</span> <span id="gifRippleSizeVal" style="color:#7c3aed;font-weight:700;">34px</span></label>
+                <input type="range" id="gifRippleSize" min="16" max="80" value="34" style="width:100%;">
+              </div>
+            </div>
+
+            <div style="font-weight:700; font-size:14px; color:#1e293b; margin:20px 0 12px;"><i class="bi bi-speedometer2"></i> <span data-i18n="gif_speed_quality">السرعة والجودة</span></div>
+            <div class="form-row">
+              <div class="form-col">
+                <label data-i18n="gif_speed">سرعة الحركة</label>
+                <select id="gifSpeed">
+                  <option value="slow" data-i18n="gif_slow">بطيئة</option>
+                  <option value="normal" selected data-i18n="gif_normal">عادية</option>
+                  <option value="fast" data-i18n="gif_fast">سريعة</option>
+                </select>
+              </div>
+              <div class="form-col">
+                <label><span data-i18n="gif_frames">عدد إطارات الحركة:</span> <span id="gifFrameCountVal" style="color:#7c3aed;font-weight:700;">12</span></label>
+                <input type="range" id="gifFrameCount" min="6" max="24" value="12" style="width:100%;">
+              </div>
+            </div>
+
+            <div style="font-weight:700; font-size:14px; color:#1e293b; margin:20px 0 12px;"><i class="bi bi-aspect-ratio"></i> <span data-i18n="gif_dimensions">الأبعاد والتنسيق</span></div>
+            <div class="form-row">
+              <div class="form-col">
+                <label><span data-i18n="gif_width">عرض GIF:</span> <span id="gifWidthVal" style="color:#7c3aed;font-weight:700;">800px</span></label>
+                <input type="range" id="gifWidth" min="400" max="1200" step="50" value="800" style="width:100%;">
+              </div>
+              <div class="form-col">
+                <label data-i18n="gif_loop">تكرار الحركة</label>
+                <select id="gifLoop">
+                  <option value="0" selected data-i18n="gif_loop_infinite">تكرار لا نهائي</option>
+                  <option value="1" data-i18n="gif_loop_once">مرة واحدة</option>
+                  <option value="3" data-i18n="gif_loop_3">3 مرات</option>
+                  <option value="5" data-i18n="gif_loop_5">5 مرات</option>
+                </select>
+              </div>
+            </div>
+
+            <div style="font-weight:700; font-size:14px; color:#1e293b; margin:20px 0 12px;"><i class="bi bi-card-heading"></i> <span data-i18n="gif_extras">عناصر إضافية</span></div>
+            <label class="check-label"><input type="checkbox" id="gifShowStepNum" checked> <span data-i18n="gif_show_step_num">إظهار رقم الخطوة على الصورة</span></label>
+            <label class="check-label"><input type="checkbox" id="gifShowTitle" checked> <span data-i18n="gif_show_title">إظهار عنوان الخطوة تحت الصورة</span></label>
+            <div class="form-row" style="margin-top:8px;">
+              <div class="form-col">
+                <label data-i18n="gif_num_bg">لون خلفية الرقم</label>
+                <input type="color" id="gifNumBg" value="#4f46e5"
+                  style="width:100%; height:36px; border:1px solid #ddd; border-radius:6px; cursor:pointer;">
+              </div>
+              <div class="form-col">
+                <label data-i18n="gif_num_color">لون نص الرقم</label>
+                <input type="color" id="gifNumColor" value="#ffffff"
+                  style="width:100%; height:36px; border:1px solid #ddd; border-radius:6px; cursor:pointer;">
+              </div>
+            </div>
+
+            <div style="font-weight:700; font-size:14px; color:#1e293b; margin:20px 0 12px;"><i class="bi bi-file-earmark-code"></i> <span data-i18n="gif_export_file">ملف التصدير</span></div>
+            <div class="form-row">
+              <div class="form-col">
+                <label data-i18n="gif_page_bg">خلفية الصفحة</label>
+                <input type="color" id="gifPageBg" value="#f8fafc"
+                  style="width:100%; height:36px; border:1px solid #ddd; border-radius:6px; cursor:pointer;">
+              </div>
+              <div class="form-col">
+                <label data-i18n="gif_text_color">لون النص</label>
+                <input type="color" id="gifTextColor" value="#1e293b"
+                  style="width:100%; height:36px; border:1px solid #ddd; border-radius:6px; cursor:pointer;">
+              </div>
+            </div>
+
+            <div id="gifExportProgress" style="display:none; margin-top:16px;">
+              <div style="background:#1e293b;border-radius:12px;padding:16px;border:1px solid #334155;">
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+                  <span id="gifProgressText" style="color:#e2e8f0;font-size:13px;font-weight:600;" data-i18n="gif_preparing">جاري التحضير...</span>
+                  <span id="gifProgressPercent" style="color:#a78bfa;font-size:13px;font-weight:700;">0%</span>
+                </div>
+                <div style="background:#0f172a;border-radius:8px;height:8px;overflow:hidden;">
+                  <div id="gifProgressBar"
+                    style="height:100%;background:linear-gradient(90deg,#7c3aed,#a855f7,#c084fc);width:0%;transition:width 0.15s ease;border-radius:8px;">
+                  </div>
+                </div>
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-top:8px;">
+                  <small id="gifProgressDetail" style="color:#64748b;font-size:11px;"></small>
+                  <small id="gifProgressTime" style="color:#64748b;font-size:11px;"></small>
+                </div>
+              </div>
+            </div>
+
+          </div>
+        </div>
+
+        <div class="ts-preview-pane">
+          <div class="ts-preview-header">
+            <span><span data-i18n="gif_preview_title">معاينة الحركة</span></span>
+            <div style="display:flex;gap:6px;">
+              <button class="nav-btn" id="gifPreviewPrev" style="padding:4px 8px;font-size:12px;"><i
+                  class="bi bi-chevron-right"></i></button>
+              <span id="gifPreviewStepNum" style="font-size:13px;color:#64748b;line-height:28px;">خطوة 1</span>
+              <button class="nav-btn" id="gifPreviewNext" style="padding:4px 8px;font-size:12px;"><i
+                  class="bi bi-chevron-left"></i></button>
+            </div>
+          </div>
+          <div
+            style="flex:1;display:flex;align-items:center;justify-content:center;background:#f1f5f9;overflow:auto;padding:16px;">
+            <img id="gifPreviewImage"
+              style="max-width:100%;max-height:100%;border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,0.1);">
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer-bar">
+        <button class="btn-cancel" id="gifModalCancel" data-i18n="cancel_btn">إلغاء</button>
+        <button class="nav-btn" id="gifPreviewBtn" style="background:#f1f5f9;border:1px solid #e2e8f0;"><i class="bi bi-eye"></i> <span data-i18n="gif_update_preview">تحديث المعاينة</span></button>
+        <button class="btn-primary-action" id="gifExportConfirm" style="background:linear-gradient(135deg,#7c3aed,#a855f7);"><i class="bi bi-download"></i> <span data-i18n="gif_export_btn">تصدير GIF</span></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ LOGO MODAL ═══ -->
+  <div class="modal-overlay" id="logoModalOverlay" style="display:none;">
+    <div class="modal-box" style="max-width:420px;">
+      <div class="modal-header-bar" style="background:linear-gradient(135deg,#7c3aed,#a855f7); color:white;">
+        <h5 style="color:white;margin:0;"><i class="bi bi-image-fill"></i> <span data-i18n="logo_modal_title">لوجو / علامة مائية</span></h5>
+        <button class="modal-close-btn" id="logoModalClose" style="color:rgba(255,255,255,0.7);">✕</button>
+      </div>
+      <div style="padding:20px;">
+        <!-- Current Logo Preview -->
+        <div id="logoCurrentSection" style="display:none; text-align:center; margin-bottom:16px; padding:16px; background:#faf5ff; border-radius:10px; border:1px solid #e9d5ff;">
+          <img id="logoModalPreview" style="max-width:120px; max-height:60px; border-radius:6px; border:1px solid #d8b4fe; margin-bottom:10px;">
+          <div style="font-size:12px; color:#7c3aed; font-weight:600;" data-i18n="logo_current">اللوجو الحالي</div>
+        </div>
+
+        <!-- Upload Area -->
+        <label id="logoModalUploadLabel" style="display:flex; flex-direction:column; align-items:center; gap:8px; cursor:pointer; padding:24px; border:2px dashed #d8b4fe; border-radius:12px; background:#faf5ff; transition:all .2s; margin-bottom:16px;">
+          <input type="file" id="logoModalFile" accept="image/*" style="display:none">
+          <i class="bi bi-cloud-arrow-up" style="font-size:28px; color:#a855f7;"></i>
+          <span style="font-size:13px; color:#7c3aed; font-weight:600;" id="logoModalUploadText" data-i18n="logo_drag_drop">اسحب الصورة هنا أو اضغط للاختيار</span>
+          <span style="font-size:11px; color:#a78bfa;">PNG, JPG, SVG</span>
+        </label>
+
+        <!-- Settings -->
+        <div style="display:flex; gap:12px; margin-bottom:12px;">
+          <div style="flex:1;">
+            <label style="font-size:12px; font-weight:600; color:#6b21a8; display:block; margin-bottom:4px;" data-i18n="logo_pos">الموضع</label>
+            <select id="logoModalPosition" style="width:100%; padding:6px 8px; border-radius:6px; border:1px solid #d8b4fe; font-size:12px; font-family:inherit;">
+              <option value="top-right" data-i18n="logo_top_right">أعلى يمين ↗</option>
+              <option value="top-left" data-i18n="logo_top_left">أعلى يسار ↖</option>
+              <option value="bottom-right" data-i18n="logo_bottom_right">أسفل يمين ↘</option>
+              <option value="bottom-left" data-i18n="logo_bottom_left">أسفل يسار ↙</option>
+              <option value="center" data-i18n="logo_center">وسط ⊕</option>
+            </select>
+          </div>
+          <div style="flex:1;">
+            <label style="font-size:12px; font-weight:600; color:#6b21a8; display:block; margin-bottom:4px;" data-i18n="logo_style">النمط</label>
+            <select id="logoModalStyle" style="width:100%; padding:6px 8px; border-radius:6px; border:1px solid #d8b4fe; font-size:12px; font-family:inherit;">
+              <option value="glass" data-i18n="logo_glass">Glass (زجاجي)</option>
+              <option value="floating" data-i18n="logo_floating">Floating (عائم)</option>
+              <option value="subtle" data-i18n="logo_subtle">Subtle (خفيف)</option>
+              <option value="solid" data-i18n="logo_solid">Solid (واضح)</option>
+            </select>
+          </div>
+        </div>
+        <div style="margin-bottom:16px;">
+          <label style="font-size:12px; font-weight:600; color:#6b21a8; display:block; margin-bottom:4px;"><span data-i18n="logo_size">الحجم:</span> <span id="logoModalSizeVal">60</span>px</label>
+          <input type="range" id="logoModalSize" min="30" max="150" value="60" style="width:100%;">
+        </div>
+
+        <!-- Actions -->
+        <div style="display:flex; gap:8px;">
+          <button id="logoModalSave" style="flex:1; padding:10px; background:linear-gradient(135deg,#7c3aed,#a855f7); color:white; border:none; border-radius:8px; font-weight:700; font-size:13px; cursor:pointer; font-family:inherit;" data-i18n="logo_save">حفظ</button>
+          <button id="logoModalRemove" style="padding:10px 16px; background:#fecaca; color:#991b1b; border:none; border-radius:8px; font-weight:600; font-size:13px; cursor:pointer; font-family:inherit; display:none;" data-i18n="logo_remove">حذف اللوجو</button>
+        </div>
+
+        <div style="margin-top:12px; padding:8px 10px; background:#eff6ff; border-radius:6px; font-size:11px; color:#1e40af;">
+          <i class="bi bi-info-circle"></i> <span data-i18n="logo_info">اللوجو يظهر على كل الصور في تصدير PDF و HTML. في Markdown و Notion و Medium يتم دمجه في الصور مباشرة.</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-container" id="toastContainer"></div>
+
+  <!-- Hidden PDF render area -->
+  <div id="pdfRenderArea" style="position:fixed;left:-9999px;top:0;z-index:-1;"></div>
+
+  <!-- Video Recording Bar -->
+  <div class="video-bar" id="videoBar" style="display:none;">
+    <div class="video-bar-header" id="videoBarToggle">
+      <span><i class="bi bi-camera-video-fill"></i> <span data-i18n="video_recording">Recording Video</span></span>
+      <span class="video-bar-meta" id="videoBarMeta"></span>
+      <div class="video-bar-actions">
+        <button class="nav-btn" id="videoVoiceoverBtn" title="AI voiceover" style="background:#ec4899;color:white;border-color:#db2777;">
+          <i class="bi bi-mic-fill"></i> <span data-i18n="vo_voiceover">Voiceover</span></button>
+        <button class="nav-btn" id="videoBlurBtn" title="Blur sensitive data in video" style="background:#7c3aed;color:white;border-color:#6d28d9;">
+          <i class="bi bi-shield-lock"></i> <span data-i18n="video_blur_data">Blur Data</span></button>
+        <button class="nav-btn" id="videoDownloadBtn" title="Download video"><i class="bi bi-download"></i>
+          <span data-i18n="video_download">Download</span></button>
+        <button class="nav-btn" id="videoToggleBtn"><i class="bi bi-chevron-down" id="videoToggleIcon"></i></button>
+      </div>
+    </div>
+    <div class="video-bar-body" id="videoBarBody" style="display:none;">
+      <div style="position:relative;display:inline-block;width:100%;" id="videoPlayerContainer">
+        <video id="videoPlayer" controls style="width:100%;max-height:400px;border-radius:8px;background:#000;"></video>
+        <canvas id="videoBlurCanvas" style="position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;border-radius:8px;display:none;"></canvas>
+      </div>
+      <div id="videoBlurPanel" style="display:none; margin-top:12px; padding:14px; background:linear-gradient(135deg,#1e1b4b,#312e81); border-radius:12px; border:1px solid rgba(139,92,246,0.3);">
+        <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:10px;">
+          <div style="color:white; font-size:13px; font-weight:700;"><i class="bi bi-shield-lock-fill" style="color:#a78bfa;"></i> <span data-i18n="blur_regions_title">Video Blur Regions</span></div>
+          <div style="display:flex; gap:6px;">
+            <button id="videoBlurAutoBtn" style="background:linear-gradient(135deg,#f59e0b,#d97706); color:white; border:none; padding:6px 12px; border-radius:8px; font-size:12px; font-weight:600; cursor:pointer;"><i class="bi bi-search"></i> <span data-i18n="blur_auto_detect">Auto Detect</span></button>
+            <button id="videoBlurAddBtn" style="background:#7c3aed; color:white; border:none; padding:6px 12px; border-radius:8px; font-size:12px; font-weight:600; cursor:pointer;"><i class="bi bi-plus-lg"></i> <span data-i18n="blur_add_region">Add Region</span></button>
+            <button id="videoBlurDoneBtn" style="background:#059669; color:white; border:none; padding:6px 12px; border-radius:8px; font-size:12px; font-weight:600; cursor:pointer;"><i class="bi bi-check-lg"></i> <span data-i18n="blur_done">Done</span></button>
+          </div>
+        </div>
+        <div style="font-size:11px; color:#c4b5fd; margin-bottom:10px; line-height:1.6;" data-i18n="blur_info">ارسم مستطيلات على الفيديو لإخفاء المناطق الحساسة (كلمات المرور، البريد، إلخ). ستُطبق تلقائياً عند تصدير الفيديو.</div>
+        <div id="videoBlurRegionsList" style="max-height:120px; overflow-y:auto;"></div>
+      </div>
+
+      <div id="videoVoiceoverPanel" style="display:none; margin-top:12px; padding:14px; background:linear-gradient(135deg,#4a044e,#831843); border-radius:12px; border:1px solid rgba(236,72,153,0.35);">
+        <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:10px;">
+          <div style="color:white; font-size:13px; font-weight:700;"><i class="bi bi-mic-fill" style="color:#f9a8d4;"></i> <span data-i18n="vo_title">AI Voiceover</span></div>
+          <span style="font-size:11px; color:#f9a8d4;" data-i18n="vo_lang_note">The script &amp; voice are English</span>
+        </div>
+        <div id="voHomeAnchor" style="display:none;"></div>
+
+        <div style="margin-bottom:10px; padding:10px; background:rgba(0,0,0,0.25); border:1px solid rgba(251,207,232,0.25); border-radius:8px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+            <span style="color:#fbcfe8; font-size:12px; font-weight:700;" data-i18n="vo_script_model_title">Script model (Vision — watches the video)</span>
+            <span id="voModelSpinner" style="display:none; color:#f9a8d4; font-size:12px;"><i class="bi bi-arrow-repeat spin-icon"></i></span>
+          </div>
+          <div style="display:flex; gap:8px; align-items:center; margin-bottom:8px; flex-wrap:wrap;">
+            <label style="color:#fbcfe8; font-size:12px; white-space:nowrap;" data-i18n="ai_provider">Provider</label>
+            <select id="voAiProvider" class="ts-select" style="flex:1; min-width:140px; direction:ltr; padding:6px 8px; font-size:12px;">
+              <option value="openrouter">OpenRouter</option>
+              <option value="openai">OpenAI</option>
+              <option value="anthropic">Anthropic</option>
+              <option value="gemini">Google Gemini</option>
+              <option value="groq">Groq</option>
+              <option value="deepseek">DeepSeek</option>
+              <option value="mistral">Mistral AI</option>
+              <option value="together">Together AI</option>
+              <option value="fireworks">Fireworks AI</option>
+              <option value="cerebras">Cerebras</option>
+              <option value="deepinfra">DeepInfra</option>
+              <option value="novita">Novita AI</option>
+              <option value="nvidia">NVIDIA NIM</option>
+              <option value="opencode">OpenCode Zen</option>
+              <option value="custom">Custom URL</option>
+            </select>
+          </div>
+          <div id="voCustomUrlGroup" style="display:none; margin-bottom:8px;">
+            <input type="text" id="voCustomBaseUrl" class="ts-input" style="width:100%; direction:ltr; padding:6px 10px; font-size:12px;" placeholder="http://localhost:11434/v1">
+          </div>
+          <div style="display:flex; gap:8px; align-items:center; margin-bottom:8px;">
+            <label style="color:#fbcfe8; font-size:12px; white-space:nowrap;" data-i18n="ai_api_key">API Key</label>
+            <input type="password" id="voAiApiKey" class="ts-input" style="flex:1; direction:ltr; padding:6px 10px; font-size:12px;" placeholder="sk-..." autocomplete="off">
+          </div>
+          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            <label style="color:#fbcfe8; font-size:12px; white-space:nowrap;" data-i18n="vo_script_model">Script model</label>
+            <select id="voAiModelName" class="ts-select" style="flex:1; min-width:160px; direction:ltr; padding:6px 8px; font-size:12px;">
+              <option value="" data-i18n="ai_model_placeholder">-- enter API key to fetch models --</option>
+            </select>
+            <input type="text" id="voCustomModelName" class="ts-input" style="display:none; flex:1; min-width:160px; direction:ltr; padding:6px 10px; font-size:12px;" placeholder="model-id..." data-i18n-placeholder="ai_custom_model_ph">
+            <span id="voModelCount" style="font-size:11px; color:#f9a8d4; font-weight:400;"></span>
+          </div>
+          <small style="color:#f9a8d4; display:block; margin-top:6px; font-size:11px;" data-i18n="vo_script_model_hint">👓 = vision — picks frames from your recording. Fallback: article AI settings.</small>
+        </div>
+
+        <div style="display:flex; gap:8px; align-items:center; margin-bottom:10px;">
+          <label style="color:#fbcfe8; font-size:12px; white-space:nowrap;" data-i18n="vo_api_key">Mistral API Key</label>
+          <input type="password" id="voApiKey" class="ts-input" style="flex:1; direction:ltr; padding:6px 10px; font-size:12px;" placeholder="sk-…" autocomplete="off">
+        </div>
+
+        <div style="display:flex; gap:8px; align-items:center; margin-bottom:10px;">
+          <label style="color:#fbcfe8; font-size:12px; white-space:nowrap;" data-i18n="vo_voice">Voice</label>
+          <select id="voVoiceSel" class="ts-select" style="flex:1; direction:ltr; padding:6px 8px; font-size:12px;">
+            <option value="" data-i18n="vo_enter_key_first">— enter API key first —</option>
+          </select>
+          <button id="voRefreshVoicesBtn" style="background:#334155; color:white; border:none; padding:6px 10px; border-radius:8px; font-size:12px; cursor:pointer;" title="Refresh"><i class="bi bi-arrow-clockwise"></i></button>
+        </div>
+
+        <div style="margin-bottom:8px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+            <label style="color:#fbcfe8; font-size:12px;" data-i18n="vo_script">Script (English)</label>
+            <button id="voGenScriptBtn" style="background:linear-gradient(135deg,#2563eb,#4f46e5); color:white; border:none; padding:5px 12px; border-radius:8px; font-size:12px; font-weight:600; cursor:pointer;"><i class="bi bi-stars"></i> <span data-i18n="vo_gen_script">Generate with AI</span></button>
+          </div>
+          <textarea id="voScriptTa" class="ts-textarea" style="width:100%; min-height:90px; resize:vertical; font-size:13px; direction:ltr;" placeholder="The script will appear here — you can edit it freely…" data-i18n-placeholder="vo_script_ph"></textarea>
+        </div>
+
+        <div style="display:flex; gap:8px; align-items:center; margin-bottom:10px; flex-wrap:wrap;">
+          <button id="voGenAudioBtn" style="background:linear-gradient(135deg,#db2777,#ec4899); color:white; border:none; padding:7px 14px; border-radius:8px; font-size:12px; font-weight:600; cursor:pointer;"><i class="bi bi-soundwave"></i> <span data-i18n="vo_gen_audio">Generate voice</span></button>
+          <audio id="voAudioPlayer" controls style="display:none; flex:1; min-width:220px; height:32px;"></audio>
+        </div>
+
+        <div style="display:flex; gap:14px; align-items:center; margin-bottom:10px; flex-wrap:wrap;">
+          <label style="color:#fbcfe8; font-size:12px; display:flex; gap:5px; align-items:center; cursor:pointer;">
+            <input type="radio" name="voMode" value="replace" checked> <span data-i18n="vo_mode_replace">Replace original audio</span>
+          </label>
+          <label style="color:#fbcfe8; font-size:12px; display:flex; gap:5px; align-items:center; cursor:pointer;">
+            <input type="radio" name="voMode" value="mix"> <span data-i18n="vo_mode_mix">Mix with original</span>
+          </label>
+        </div>
+
+        <button id="voAttachBtn" style="background:linear-gradient(135deg,#059669,#10b981); color:white; border:none; padding:8px 16px; border-radius:8px; font-size:13px; font-weight:700; cursor:pointer; width:100%;"><i class="bi bi-film"></i> <span data-i18n="vo_attach">Attach voiceover to video</span></button>
+        <div id="voStatus" style="display:none; margin-top:8px; font-size:12px; color:#f9a8d4; line-height:1.5;"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="editor-layout">
+    <div class="sidebar">
+      <div class="sidebar-header">
+        <span><i class="bi bi-list-ol"></i> <span data-i18n="sidebar_title">الخطوات</span></span>
+        <span class="steps-badge" id="totalSteps">0</span>
+      </div>
+      <div class="sidebar-body" id="stepsList"></div>
+    </div>
+
+    <div class="main-content" id="mainEditor">
+      <div id="emptyState" class="empty-state">
+        <div class="empty-inner">
+          <i class="bi bi-journal-plus"></i>
+          <h4 data-i18n="empty_state_title">لا توجد خطوات بعد</h4>
+          <p data-i18n="empty_state_desc">ابدأ بالتسجيل أو أضف خطوات يدوياً</p>
+          <button class="btn-primary-action" id="emptyAddBtn"><i class="bi bi-plus-circle"></i> <span
+              data-i18n="add_step">إضافة خطوة</span></button>
+        </div>
+      </div>
+      <div id="stepsContent"></div>
+    </div>
+
+    <div class="properties-panel">
+      <div class="panel-header"><i class="bi bi-sliders2"></i> <span data-i18n="step_properties">خصائص الخطوة</span></div>
+      <div class="panel-body" id="panelContent">
+        <div class="panel-empty"><i class="bi bi-hand-index"></i>
+          <p data-i18n="select_step">اختر خطوة لتعديلها</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="appDialogOverlay" class="app-dialog-overlay" hidden>
+    <div id="appDialogBox" class="app-dialog-box" role="dialog" aria-modal="true">
+      <h3 id="appDialogTitle" class="app-dialog-title"></h3>
+      <p id="appDialogMessage" class="app-dialog-message" hidden></p>
+      <textarea id="appDialogInput" class="app-dialog-input" hidden rows="3" spellcheck="false"></textarea>
+      <div class="app-dialog-actions">
+        <button type="button" id="appDialogCancel" class="btn-secondary" hidden data-i18n="cancel_btn">Cancel</button>
+        <button type="button" id="appDialogOk" class="btn-primary" data-i18n="btn_ok">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="lib/tesseract.min.js"></script>
+  <script src="lib/html2canvas.min.js"></script>
+  <script src="lib/fontkit.umd.min.js"></script>
+  <script src="lib/jspdf.umd.min.js"></script>
+  <script src="lib/pptxgen.bundle.js"></script>
+  <script src="lib/gif-encoder.js"></script>
+  <script src="lib/qrcode.min.js"></script>
+  <script src="chrome-polyfill.js"></script>
+  <script src="templates.js"></script>
+  <script src="i18n.js"></script>
+  <script src="editor.js"></script>
+</body>
+
+</html>

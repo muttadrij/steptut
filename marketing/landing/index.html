@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+  <!-- Live site: https://steptut.pages.dev/ (Cloudflare Pages; this folder as site root) -->
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Steptut — Record Steps, Build Guides, Export PDF, HTML, PPTX &amp; More</title>
+  <meta name="description" content="Steptut is a desktop SOP and tutorial builder—often picked as a Scribe, Guidde, or Tango alternative—with step recording, themes, video blur, and exports to PDF, HTML, PPTX, Markdown, Notion, and Medium. Search topics: Guideflow alternative, Loom-style documentation. Buy on Gumroad.">
+  <meta name="keywords" content="Steptut, Scribe alternative, Guidde alternative, Guideflow alternative, Tango alternative, Loom alternative for documentation, step by step guide alternative, SOP software alternative, tutorial maker alternative, documentation tool alternative, process documentation tool, screen recording steps, how-to builder, PDF guide, HTML documentation, PPTX export, Notion export, Medium export, knowledge base screenshots, training manual software, Gumroad">
+  <meta name="author" content="Muttadrij">
+  <meta name="robots" content="index, follow, max-image-preview:large">
+  <meta name="theme-color" content="#0c0a09">
+
+  <!-- AI / crawlers: concise product definition -->
+  <meta name="summary" content="Steptut: desktop step-by-step guide &amp; SOP app—Scribe alternative, Guidde alternative, Guideflow alternative, Tango alternative—themed PDF/HTML/PPTX exports, Notion/Medium helpers, local-first. Gumroad license.">
+  <meta name="classification" content="Business Software, Productivity, Documentation">
+
+  <link rel="canonical" href="https://steptut.pages.dev/">
+  <link rel="icon" href="images/favicon.png" type="image/png" sizes="32x32">
+  <link rel="apple-touch-icon" href="images/apple-touch-icon.png" sizes="180x180">
+
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Steptut — Record Steps, Ship Professional Guides">
+  <meta property="og:description" content="Desktop SOP &amp; tutorial builder (Scribe, Guidde, Tango, Guideflow alternative search topics). Capture clicks, theme exports, PDF/HTML/PPTX, Notion &amp; Medium.">
+  <meta property="og:url" content="https://steptut.pages.dev/">
+  <meta property="og:site_name" content="Steptut">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:image" content="https://steptut.pages.dev/images/og-cover.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Steptut — desktop tutorial and SOP builder logo">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Steptut — Record Steps, Ship Professional Guides">
+  <meta name="twitter:description" content="Desktop tutorial &amp; SOP builder—Scribe/Guidde/Tango/Guideflow alternative keywords. PDF, HTML, PPTX, Notion, Medium.">
+  <meta name="twitter:image" content="https://steptut.pages.dev/images/og-cover.png">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Lilita+One&display=swap" rel="stylesheet">
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            display: ['"Lilita One"', 'system-ui', 'sans-serif'],
+            sans: ['"Lilita One"', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            ink: '#0c0a09',
+            sand: '#e7e5e4',
+            ember: '#fb923c',
+            tide: '#5eead4',
+          },
+          animation: {
+            'fade-up': 'fadeUp 0.7s ease-out forwards',
+            'float': 'float 6s ease-in-out infinite',
+          },
+          keyframes: {
+            fadeUp: {
+              '0%': { opacity: '0', transform: 'translateY(12px)' },
+              '100%': { opacity: '1', transform: 'translateY(0)' },
+            },
+            float: {
+              '0%, 100%': { transform: 'translate(0, 0)' },
+              '50%': { transform: 'translate(8px, -6px)' },
+            },
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    .grain::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0.04;
+      z-index: 50;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    }
+    .mesh {
+      background:
+        radial-gradient(ellipse 80% 50% at 20% 0%, rgba(251, 146, 60, 0.14), transparent 50%),
+        radial-gradient(ellipse 60% 40% at 90% 10%, rgba(94, 234, 212, 0.12), transparent 45%),
+        radial-gradient(ellipse 50% 60% at 50% 100%, rgba(251, 146, 60, 0.08), transparent 50%);
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .animate-fade-up, .animate-float { animation: none !important; opacity: 1 !important; }
+    }
+  </style>
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "SoftwareApplication",
+        "name": "Steptut",
+        "applicationCategory": "BusinessApplication",
+        "operatingSystem": "Windows, macOS, Linux",
+        "image": "https://steptut.pages.dev/images/og-cover.png",
+        "description": "Desktop application for recording workflows as step-by-step guides with screenshots, optional video, themed exports to PDF, HTML, PPTX, Markdown, and publishing helpers for Notion and Medium.",
+        "offers": {
+          "@type": "Offer",
+          "url": "https://muttadrij.gumroad.com/l/steptut",
+          "availability": "https://schema.org/OnlineOnly",
+          "seller": {
+            "@type": "Person",
+            "name": "Muttadrij"
+          }
+        },
+        "author": {
+          "@type": "Person",
+          "name": "Muttadrij",
+          "url": "https://steptut.pages.dev/"
+        },
+        "inLanguage": ["en", "ar"]
+      },
+      {
+        "@type": "WebSite",
+        "name": "Steptut",
+        "url": "https://steptut.pages.dev/",
+        "description": "Official landing page for Steptut — desktop SOP and tutorial builder.",
+        "potentialAction": {
+          "@type": "BuyAction",
+          "target": "https://muttadrij.gumroad.com/l/steptut"
+        }
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "What is Steptut?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Steptut is a native desktop app that records your clicks and screen as ordered steps. You edit titles, annotate screenshots, optionally blur sensitive areas on session video, apply export themes, and output PDF, single-file HTML, PowerPoint, Markdown, GIF/video assets, plus assisted flows for Notion and Medium."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Where do I buy and how is the app activated?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Purchase on Gumroad. You receive a license key by email and in your Gumroad library. Enter the key when Steptut starts to activate."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does Steptut work offline?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Core editing and exports run locally. An internet connection is required for license verification and when using browser-based publishing helpers."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+</head>
+<body class="font-sans bg-ink text-stone-200 antialiased grain mesh min-h-screen tracking-wide">
+  <a href="#main" class="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:left-4 focus:z-[100] focus:px-4 focus:py-2 focus:bg-ember focus:text-ink focus:rounded-lg">Skip to content</a>
+
+  <header class="relative z-40 border-b border-white/5 backdrop-blur-md bg-ink/70">
+    <div class="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6">
+      <a href="#" class="flex items-center gap-2 rounded-lg outline-none ring-offset-ink focus-visible:ring-2 focus-visible:ring-tide" aria-label="Steptut home">
+        <img src="images/steptut.png" width="180" height="120" class="h-11 w-auto sm:h-12" alt="Steptut — record steps, build guides" decoding="async" fetchpriority="high">
+      </a>
+      <nav class="flex items-center gap-4 sm:gap-6 text-sm text-stone-400" aria-label="Primary">
+        <a href="#features" class="hover:text-tide transition-colors">Features</a>
+        <a href="#workflow" class="hover:text-tide transition-colors">Workflow</a>
+        <a href="#faq" class="hover:text-tide transition-colors">FAQ</a>
+        <a href="mailto:muttadrij@gmail.com" class="hidden sm:inline hover:text-ember transition-colors">Support</a>
+        <a href="https://muttadrij.gumroad.com/l/steptut" rel="noopener noreferrer" class="rounded-full bg-ember px-4 py-2 text-ink shadow-lg shadow-ember/25 transition hover:brightness-110">Buy on Gumroad</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="relative overflow-hidden px-4 pb-20 pt-12 sm:px-6 sm:pt-16 lg:pt-20">
+      <div class="pointer-events-none absolute -right-32 top-20 h-72 w-72 rounded-full bg-tide/20 blur-3xl animate-float"></div>
+      <div class="pointer-events-none absolute -left-24 bottom-10 h-64 w-64 rounded-full bg-ember/15 blur-3xl"></div>
+
+      <div class="relative mx-auto grid max-w-6xl gap-10 lg:grid-cols-[1fr_1.05fr] lg:items-center lg:gap-12">
+        <div class="order-2 lg:order-1">
+          <p class="animate-fade-up mb-4 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs uppercase tracking-widest text-tide">
+            <span class="h-1.5 w-1.5 rounded-full bg-tide"></span> Desktop · PDF · HTML · PPTX · Notion · Medium
+          </p>
+          <h1 class="animate-fade-up font-display text-4xl leading-[1.12] text-white sm:text-5xl lg:text-[2.75rem] xl:text-6xl [animation-delay:0.05s] opacity-0" style="animation-fill-mode: forwards;">
+            Turn messy clicks into <span class="text-transparent bg-clip-text bg-gradient-to-r from-ember to-tide">clear guides</span> — in one sitting.
+          </h1>
+          <p class="animate-fade-up mt-6 max-w-xl text-base leading-relaxed text-stone-400 sm:text-lg [animation-delay:0.1s] opacity-0" style="animation-fill-mode: forwards;">
+            Steptut records your workflow as ordered steps with screenshots and click context. Polish in the editor, theme your deliverables, blur sensitive UI in video, then export to the formats your team actually uses.
+          </p>
+          <div class="animate-fade-up mt-10 flex flex-wrap items-center gap-4 [animation-delay:0.15s] opacity-0" style="animation-fill-mode: forwards;">
+            <a href="https://muttadrij.gumroad.com/l/steptut" rel="noopener noreferrer" class="inline-flex items-center gap-2 rounded-full bg-white px-6 py-3.5 text-base text-ink shadow-xl transition hover:bg-stone-100">
+              Get Steptut on Gumroad
+              <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 8l4 4m0 0l-4 4m4-4H3"/></svg>
+            </a>
+            <a href="#workflow" class="rounded-full border border-white/15 px-6 py-3.5 text-base text-white hover:border-tide/50 hover:text-tide transition">
+              See how it works
+            </a>
+          </div>
+          <p class="mt-6 text-sm text-stone-500">License key by email · Windows · macOS · Linux builds</p>
+        </div>
+        <div class="order-1 flex justify-center lg:order-2 lg:h-full lg:items-center">
+          <div class="animate-fade-up relative max-w-md [animation-delay:0.08s] opacity-0 lg:max-w-none" style="animation-fill-mode: forwards;">
+            <div class="pointer-events-none absolute inset-[-12%] rounded-[2rem] bg-gradient-to-br from-fuchsia-500/20 via-ember/10 to-tide/15 blur-2xl"></div>
+            <img src="images/steptut.png" width="1536" height="1024" class="relative w-full max-w-lg drop-shadow-2xl" alt="" role="presentation" decoding="async">
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="features" class="border-y border-white/5 bg-black/30 px-4 py-20 sm:px-6" aria-labelledby="features-heading">
+      <div class="mx-auto max-w-6xl">
+        <h2 id="features-heading" class="font-display text-3xl text-white sm:text-4xl">Built for real documentation</h2>
+        <p class="mt-3 max-w-xl text-stone-400">Everything you need to go from “I’ll record a Loom later” to a polished, reusable guide.</p>
+        <div class="mt-14 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          <article class="group rounded-2xl border border-white/10 bg-white/[0.03] p-6 transition hover:border-ember/40 hover:bg-white/[0.06]">
+            <div class="mb-4 flex h-11 w-11 items-center justify-center rounded-xl bg-ember/20 text-ember font-display text-lg">1</div>
+            <h3 class="font-display text-lg text-white">Step-aware capture</h3>
+            <p class="mt-2 text-sm leading-relaxed text-stone-400">Each action becomes a step with screenshots and timing — not one long video to scrub.</p>
+          </article>
+          <article class="group rounded-2xl border border-white/10 bg-white/[0.03] p-6 transition hover:border-tide/40 hover:bg-white/[0.06]">
+            <div class="mb-4 flex h-11 w-11 items-center justify-center rounded-xl bg-tide/20 text-tide font-display text-lg">2</div>
+            <h3 class="font-display text-lg text-white">Theme Studio</h3>
+            <p class="mt-2 text-sm leading-relaxed text-stone-400">Covers, TOC, typography, logos/watermarks, conclusions — tuned for print and web exports.</p>
+          </article>
+          <article class="group rounded-2xl border border-white/10 bg-white/[0.03] p-6 transition hover:border-ember/40 hover:bg-white/[0.06]">
+            <div class="mb-4 flex h-11 w-11 items-center justify-center rounded-xl bg-ember/20 text-ember font-display text-lg">3</div>
+            <h3 class="font-display text-lg text-white">Privacy-aware video</h3>
+            <p class="mt-2 text-sm leading-relaxed text-stone-400">Optional session video with step timestamps; draw blur regions before you export clips.</p>
+          </article>
+          <article class="rounded-2xl border border-white/10 bg-white/[0.03] p-6">
+            <h3 class="font-display text-lg text-white">PDF &amp; print</h3>
+            <p class="mt-2 text-sm text-stone-400">Interactive links and structured pages for handouts and archives.</p>
+          </article>
+          <article class="rounded-2xl border border-white/10 bg-white/[0.03] p-6">
+            <h3 class="font-display text-lg text-white">HTML &amp; decks</h3>
+            <p class="mt-2 text-sm text-stone-400">Standalone themed HTML and PowerPoint for training and sales enablement.</p>
+          </article>
+          <article class="rounded-2xl border border-white/10 bg-white/[0.03] p-6">
+            <h3 class="font-display text-lg text-white">Notion &amp; Medium</h3>
+            <p class="mt-2 text-sm text-stone-400">Composer-style helpers that paste structured content in the right order in your browser.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="workflow" class="px-4 py-20 sm:px-6">
+      <div class="mx-auto max-w-6xl">
+        <h2 class="font-display text-3xl text-white sm:text-4xl">Three-step workflow</h2>
+        <ol class="mt-12 grid gap-8 md:grid-cols-3">
+          <li class="relative pl-8 border-l-2 border-ember/60">
+            <span class="absolute -left-[9px] top-0 h-4 w-4 rounded-full bg-ember"></span>
+            <span class="text-xs uppercase tracking-widest text-ember">Record</span>
+            <p class="mt-2 text-stone-300">Capture steps while you work. Steptut keeps order, screenshots, and context.</p>
+          </li>
+          <li class="relative pl-8 border-l-2 border-white/20">
+            <span class="absolute -left-[9px] top-0 h-4 w-4 rounded-full bg-tide"></span>
+            <span class="text-xs uppercase tracking-widest text-tide">Refine</span>
+            <p class="mt-2 text-stone-300">Edit titles, annotate, theme your layout, handle sensitive areas on video.</p>
+          </li>
+          <li class="relative pl-8 border-l-2 border-white/20">
+            <span class="absolute -left-[9px] top-0 h-4 w-4 rounded-full bg-stone-500"></span>
+            <span class="text-xs uppercase tracking-widest text-stone-400">Ship</span>
+            <p class="mt-2 text-stone-300">Export PDF, HTML, PPTX, Markdown, media — or push toward Notion &amp; Medium.</p>
+          </li>
+        </ol>
+        <div class="mt-14 rounded-2xl border border-ember/30 bg-gradient-to-br from-ember/10 to-transparent p-8 text-center">
+          <p class="font-display text-xl text-white">Ready to shorten your doc cycle?</p>
+          <a href="https://muttadrij.gumroad.com/l/steptut" rel="noopener noreferrer" class="mt-6 inline-flex rounded-full bg-ember px-8 py-3.5 text-base text-ink hover:brightness-110 transition">Buy Steptut — Gumroad</a>
+        </div>
+      </div>
+    </section>
+
+    <section id="faq" class="border-t border-white/5 bg-black/25 px-4 py-20 sm:px-6" aria-labelledby="faq-heading">
+      <div class="mx-auto max-w-3xl">
+        <h2 id="faq-heading" class="font-display text-3xl text-white">FAQ</h2>
+        <dl class="mt-10 space-y-8">
+          <div>
+            <dt class="text-white">What is Steptut?</dt>
+            <dd class="mt-2 text-stone-400">A cross-platform desktop app for recording workflows as step-by-step guides with screenshots, optional full-session video, themed exports, and publishing helpers.</dd>
+          </div>
+          <div>
+            <dt class="text-white">How do I buy and activate?</dt>
+            <dd class="mt-2 text-stone-400">Purchase on <a href="https://muttadrij.gumroad.com/l/steptut" class="text-tide underline hover:text-ember">Gumroad</a>. You’ll receive a license key by email — enter it when the app launches.</dd>
+          </div>
+          <div>
+            <dt class="text-white">Do I need to be online?</dt>
+            <dd class="mt-2 text-stone-400">Editing and exports work locally. You’ll need internet for activation and for browser-based publishing features.</dd>
+          </div>
+          <div>
+            <dt class="text-white">Who made Steptut?</dt>
+            <dd class="mt-2 text-stone-400">Steptut is built by <a href="https://muttadrij.netlify.app/" class="text-tide underline hover:text-ember" rel="noopener noreferrer">Muttadrij</a>. Official site: <a href="https://steptut.pages.dev/" class="text-tide underline hover:text-ember">steptut.pages.dev</a>. Support: <a href="mailto:muttadrij@gmail.com" class="text-tide underline hover:text-ember">muttadrij@gmail.com</a>.</dd>
+          </div>
+        </dl>
+      </div>
+    </section>
+  </main>
+
+  <footer class="border-t border-white/10 px-4 py-12 sm:px-6">
+    <div class="mx-auto flex max-w-6xl flex-col items-center justify-between gap-6 sm:flex-row">
+      <p class="flex flex-col items-center gap-3 text-center text-sm text-stone-500 sm:flex-row sm:text-left">
+        <img src="images/steptut.png" width="120" height="80" class="h-8 w-auto opacity-90" alt="" decoding="async" aria-hidden="true">
+        <span>© <span id="y"></span> Steptut · <a href="https://steptut.pages.dev/" class="hover:text-tide">Official site</a> · <a href="https://muttadrij.netlify.app/" class="hover:text-tide">Creator</a> · <a href="mailto:muttadrij@gmail.com" class="hover:text-tide">Contact</a></span>
+      </p>
+      <a href="https://muttadrij.gumroad.com/l/steptut" rel="noopener noreferrer" class="text-sm text-ember hover:underline">Purchase on Gumroad →</a>
+    </div>
+  </footer>
+
+  <script>
+    document.getElementById('y').textContent = new Date().getFullYear();
+  </script>
+</body>
+</html>

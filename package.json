@@ -1,0 +1,89 @@
+{
+  "name": "steptut-desktop",
+  "version": "1.0.0",
+  "description": "Steptut — desktop app to record steps, build guides, and export to PDF, HTML, PPTX, and more.",
+  "main": "main.js",
+  "author": {
+    "name": "Muttadrij",
+    "email": "muttadrij@gmail.com",
+    "url": "https://steptut.pages.dev/"
+  },
+  "homepage": "https://muttadrij.gumroad.com/l/steptut",
+  "license": "UNLICENSED",
+  "private": true,
+  "keywords": [
+    "steptut",
+    "documentation",
+    "screencast",
+    "guides",
+    "electron",
+    "tutorial"
+  ],
+  "scripts": {
+    "start": "electron .",
+    "test": "node scripts/smoke-test.js",
+    "rebuild:native": "electron-builder install-app-deps",
+    "pack": "electron-builder --dir",
+    "dist": "electron-builder",
+    "dist:linux": "electron-builder --linux",
+    "dist:win": "electron-builder --win",
+    "dist:mac": "electron-builder --mac",
+    "icons": "node scripts/generate-app-icons.js"
+  },
+  "dependencies": {
+    "electron-updater": "^6.6.2",
+    "ffmpeg-static": "^5.2.0",
+    "screenshot-desktop": "^1.15.3",
+    "uiohook-napi": "^1.5.4",
+    "uuid": "^13.0.0"
+  },
+  "devDependencies": {
+    "electron": "^41.0.0",
+    "electron-builder": "^26.0.12",
+    "png2icons": "^2.0.1"
+  },
+  "build": {
+    "appId": "app.steptut.desktop",
+    "productName": "Steptut",
+    "copyright": "Copyright © Muttadrij",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "extraResources": [
+      {
+        "from": "build/icon.png",
+        "to": "app-icon.png"
+      }
+    ],
+    "asar": true,
+    "asarUnpack": [
+      "**/*.node",
+      "node_modules/ffmpeg-static/**/*"
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "artifactName": "${productName}-Setup-${version}.${ext}"
+    },
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "category": "public.app-category.productivity"
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "category": "Utility"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "publish": null
+  }
+}

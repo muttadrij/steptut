@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title data-i18n="k_8df47e99">Steptut — المحرر البصري</title>
+  <link rel="stylesheet" href="lib/bootstrap-icons.min.css">
+  <link rel="stylesheet" href="lib/tailwind-utils.css">
+  <link rel="stylesheet" href="designer.css">
+</head>
+
+<body>
+
+  <!-- Top Toolbar -->
+  <div class="ds-toolbar">
+    <div class="ds-toolbar-right">
+      <button class="ds-btn ds-btn-back" id="backToEditor" title="العودة للمحرر"><i class="bi bi-arrow-right"></i data-i18n="k_7cf7b105">العودة</button>
+      <span class="ds-sep"></span>
+      <span class="ds-logo"><i class="bi bi-palette2"></i data-i18n="k_e8108139">المحرر البصري</span>
+      <span class="ds-sep"></span>
+      <select class="ds-select" id="editTarget">
+        <option value="cover" data-i18n="k_d35058b2">صفحة الغلاف</option>
+        <option value="conclusion" data-i18n="k_c76938af">صفحة الخاتمة</option>
+      </select>
+      <button class="ds-btn ds-btn-sm" id="addPageBtn" title="إضافة صفحة مخصصة"><i class="bi bi-plus-lg"></i data-i18n="k_e42de6af">صفحة</button>
+      <button class="ds-btn ds-btn-sm ds-btn-danger-sm" id="removePageBtn" title="حذف الصفحة المخصصة"
+        style="display:none;"><i class="bi bi-trash3"></i></button>
+    </div>
+    <div class="ds-toolbar-left">
+      <button class="ds-btn" id="undoDesigner" title="تراجع"><i class="bi bi-arrow-counterclockwise"></i></button>
+      <button class="ds-btn" id="redoDesigner" title="إعادة"><i class="bi bi-arrow-clockwise"></i></button>
+      <span class="ds-sep"></span>
+      <button class="ds-btn ds-btn-outline" id="previewDesigner"><i class="bi bi-eye"></i data-i18n="k_0d4de28c">معاينة</button>
+      <button class="ds-btn ds-btn-primary" id="saveDesigner"><i class="bi bi-check-circle"></i data-i18n="k_df180d10">حفظ والعودة</button>
+    </div>
+  </div>
+
+  <!-- Main Layout -->
+  <div class="ds-layout">
+
+    <!-- Left Panel: Block Library -->
+    <div class="ds-panel ds-panel-blocks">
+      <div class="ds-panel-title"><i class="bi bi-grid-3x3-gap-fill"></i data-i18n="k_7fc6de4a">البلوكات</div>
+      <div class="ds-block-list" id="blockLibrary">
+        <div class="ds-block-item" draggable="true" data-type="hero">
+          <i class="bi bi-type-h1"></i><span data-i18n="k_50ac317d">عنوان رئيسي</span>
+        </div>
+        <div class="ds-block-item" draggable="true" data-type="badge">
+          <i class="bi bi-bookmark-star"></i><span data-i18n="k_cec325c8">شارة</span>
+        </div>
+        <div class="ds-block-item" draggable="true" data-type="stats">
+          <i class="bi bi-bar-chart-fill"></i><span data-i18n="k_ec198cea">إحصائيات</span>
+        </div>
+        <div class="ds-block-item" draggable="true" data-type="divider">
+          <i class="bi bi-hr"></i><span data-i18n="k_66080a01">فاصل</span>
+        </div>
+        <div class="ds-block-item" draggable="true" data-type="text">
+          <i class="bi bi-text-paragraph"></i><span data-i18n="k_ea433dcf">نص</span>
+        </div>
+        <div class="ds-block-item" draggable="true" data-type="image">
+          <i class="bi bi-image"></i><span data-i18n="k_22d88250">صورة</span>
+        </div>
+        <div class="ds-block-item" draggable="true" data-type="brand">
+          <i class="bi bi-building"></i><span data-i18n="k_31f04713">علامة تجارية</span>
+        </div>
+        <div class="ds-block-item" draggable="true" data-type="spacer">
+          <i class="bi bi-arrows-expand"></i><span data-i18n="k_8787e393">مسافة</span>
+        </div>
+        <div class="ds-block-item" draggable="true" data-type="icontext">
+          <i class="bi bi-emoji-smile"></i><span data-i18n="k_7b454748">أيقونة + نص</span>
+        </div>
+        <div class="ds-block-item" draggable="true" data-type="cta">
+          <i class="bi bi-cursor-fill"></i><span data-i18n="k_f43ec96a">زر CTA</span>
+        </div>
+        <div class="ds-block-item" draggable="true" data-type="customhtml">
+          <i class="bi bi-code-slash"></i><span data-i18n="k_caf3ad20">HTML مخصص</span>
+        </div>
+        <div
+          style="padding:8px 10px 4px;font-size:10px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:0.5px;" data-i18n="k_5607ccdd">بلوكات احترافية</div>
+        <div class="ds-block-item" draggable="true" data-type="gradienthero">
+          <i class="bi bi-stars"></i><span data-i18n="k_fd65c5f3">عنوان متدرج</span>
+        </div>
+        <div class="ds-block-item" draggable="true" data-type="featuregrid">
+          <i class="bi bi-grid-3x3-gap"></i><span data-i18n="k_a36bb14a">شبكة مميزات</span>
+        </div>
+        <div class="ds-block-item" draggable="true" data-type="quote">
+          <i class="bi bi-chat-quote"></i><span data-i18n="k_88050128">اقتباس</span>
+        </div>
+        <div class="ds-block-item" draggable="true" data-type="progress">
+          <i class="bi bi-speedometer2"></i><span data-i18n="k_ec2063a5">شريط تقدم</span>
+        </div>
+        <div class="ds-block-item" draggable="true" data-type="sociallinks">
+          <i class="bi bi-share"></i><span data-i18n="k_14c5a0a2">روابط تواصل</span>
+        </div>
+        <div class="ds-block-item" draggable="true" data-type="twocol">
+          <i class="bi bi-layout-split"></i><span data-i18n="k_87f7989c">عمودين</span>
+        </div>
+        <div class="ds-block-item" draggable="true" data-type="alert">
+          <i class="bi bi-exclamation-triangle"></i><span data-i18n="k_5540ce43">تنبيه</span>
+        </div>
+        <div class="ds-block-item" draggable="true" data-type="checklist">
+          <i class="bi bi-check2-square"></i><span data-i18n="k_72f8edd2">قائمة مهام</span>
+        </div>
+        <div class="ds-block-item" draggable="true" data-type="timeline">
+          <i class="bi bi-clock-history"></i><span data-i18n="k_125b985f">جدول زمني</span>
+        </div>
+        <div class="ds-block-item" draggable="true" data-type="testimonial">
+          <i class="bi bi-chat-quote"></i><span data-i18n="k_a2095ac8">شهادة عميل</span>
+        </div>
+        <div class="ds-block-item" draggable="true" data-type="numberedlist">
+          <i class="bi bi-list-ol"></i><span data-i18n="k_8ba51608">قائمة مرقمة</span>
+        </div>
+        <div class="ds-block-item" draggable="true" data-type="iconsgrid">
+          <i class="bi bi-grid-3x3-gap"></i><span data-i18n="k_560b37d5">شبكة أيقونات</span>
+        </div>
+        <div class="ds-block-item" draggable="true" data-type="codeblock">
+          <i class="bi bi-code-square"></i><span data-i18n="k_56935717">كود برمجي</span>
+        </div>
+        <div class="ds-block-item" draggable="true" data-type="accordion">
+          <i class="bi bi-chevron-bar-expand"></i><span data-i18n="k_72b60eb3">أسئلة متكررة</span>
+        </div>
+        <div class="ds-block-item" draggable="true" data-type="ribbon">
+          <i class="bi bi-bookmark-star"></i><span data-i18n="k_0fa2c28d">شريط مميز</span>
+        </div>
+        <div class="ds-block-item" draggable="true" data-type="stepsoverview">
+          <i class="bi bi-signpost-split"></i><span data-i18n="k_0cb9c9a3">نظرة على الخطوات</span>
+        </div>
+        <div class="ds-block-item" draggable="true" data-type="qrcode">
+          <i class="bi bi-qr-code"></i><span data-i18n="k_6fe77abd">رمز QR</span>
+        </div>
+        <div
+          style="padding:8px 10px 4px;font-size:10px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:0.5px;" data-i18n="k_c0b25d1b">بلوكات إضافية</div>
+        <div class="ds-block-item" draggable="true" data-type="pricing">
+          <i class="bi bi-currency-dollar"></i><span data-i18n="k_c52851d7">بطاقة سعر</span>
+        </div>
+        <div class="ds-block-item" draggable="true" data-type="videoEmbed">
+          <i class="bi bi-play-circle"></i><span data-i18n="k_50b93068">فيديو مضمن</span>
+        </div>
+        <div class="ds-block-item" draggable="true" data-type="tableblock">
+          <i class="bi bi-table"></i><span data-i18n="k_64b2ab32">جدول</span>
+        </div>
+        <div class="ds-block-item" draggable="true" data-type="marquee">
+          <i class="bi bi-badge-ad"></i><span data-i18n="k_791fae5b">شريط متحرك</span>
+        </div>
+        <div class="ds-block-item" draggable="true" data-type="teamgrid">
+          <i class="bi bi-people"></i><span data-i18n="k_cd54bc26">فريق العمل</span>
+        </div>
+        <div class="ds-block-item" draggable="true" data-type="toc">
+          <i class="bi bi-list-ol"></i><span data-i18n="k_db326b67">فهرس تلقائي</span>
+        </div>
+        <div class="ds-block-item" draggable="true" data-type="linkbutton">
+          <i class="bi bi-box-arrow-up-right"></i><span data-i18n="k_34f56ab5">زر رابط</span>
+        </div>
+        <div class="ds-block-item" draggable="true" data-type="callout">
+          <i class="bi bi-info-circle"></i><span data-i18n="k_d7c6d7e9">صندوق تنبيه</span>
+        </div>
+        <div
+          style="padding:8px 10px 4px;font-size:10px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:0.5px;" data-i18n="k_e6b72513">زخارف وأنماط</div>
+        <div class="ds-block-item" draggable="true" data-type="pattern">
+          <i class="bi bi-brush"></i><span data-i18n="k_9d8826cb">زخرفة / نمط</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Center: Canvas -->
+    <div class="ds-canvas-wrapper">
+      <div class="ds-canvas" id="designCanvas">
+        <div class="ds-canvas-empty" id="canvasEmpty">
+          <i class="bi bi-plus-circle-dotted" style="font-size:48px;color:#cbd5e1;"></i>
+          <p data-i18n="k_dc96eb4a">اسحب البلوكات هنا لبدء التصميم</p>
+        </div>
+        <div class="ds-canvas-blocks" id="canvasBlocks"></div>
+      </div>
+    </div>
+
+    <!-- Right Panel: Properties -->
+    <div class="ds-panel ds-panel-props" id="propsPanel">
+      <div class="ds-panel-title"><i class="bi bi-sliders2"></i data-i18n="k_a7c95a2a">الخصائص</div>
+      <div class="ds-props-empty" id="propsEmpty">
+        <i class="bi bi-hand-index" style="font-size:24px;color:#cbd5e1;"></i>
+        <p data-i18n="k_1e48949e">اختر بلوك لتعديل خصائصه</p>
+      </div>
+      <div class="ds-props-content" id="propsContent" style="display:none;"></div>
+    </div>
+
+  </div>
+
+  <!-- Preview Overlay -->
+  <div class="ds-preview-overlay" id="previewOverlay" style="display:none;">
+    <div class="ds-preview-toolbar">
+      <button class="ds-btn" id="closePreview"><i class="bi bi-x-lg"></i data-i18n="k_9932cca0">إغلاق</button>
+    </div>
+    <iframe class="ds-preview-frame" id="previewFrame"></iframe>
+  </div>
+
+  <script src="lib/qrcode.min.js"></script>
+  <script src="chrome-polyfill.js"></script>
+  <script src="designer.js"></script>
+</body>
+
+</html>
