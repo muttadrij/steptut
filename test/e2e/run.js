@@ -20,6 +20,12 @@ const consoleErrors = [];
 function log(...a) { console.log('[e2e]', ...a); }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+async function shot(page, name) {
+    if (!process.env.E2E_SHOTS) return;
+    fs.mkdirSync(process.env.E2E_SHOTS, { recursive: true });
+    await page.screenshot({ path: path.join(process.env.E2E_SHOTS, name + '.png') });
+}
+
 async function check(name, fn) {
     const t0 = Date.now();
     try {
@@ -154,6 +160,7 @@ async function main() {
             const info = await page.$$eval('.card-thumb img', (imgs) => imgs.map((i) => ({ src: i.src, w: i.naturalWidth })));
             assert(info.every((i) => /\/media\/thumbs\//.test(i.src)), 'thumb URLs');
             assert(info.every((i) => i.w <= 360), 'thumb width ' + info.map((i) => i.w));
+            await shot(page, '1-dashboard');
             return info.map((i) => i.w + 'px').join(', ');
         });
 
@@ -173,7 +180,8 @@ async function main() {
         await check('editor opens guide; screenshots are media URLs', async () => {
             const g = await page.evaluate(() => editorCtrl.guide);
             assert(g.steps.every((s) => /^steptut:\/\/app\/media\//.test(s.screenshot)), 'urls');
-            await page.waitForFunction(() => [...document.querySelectorAll('.main-screenshot')].slice(0, 2).every((i) => i.complete && i.naturalWidth === 1920), { timeout: 10000 });
+            await page.waitForFunction(() => { const i = document.querySelector('.main-screenshot'); return i && i.complete && i.naturalWidth === 1920; }, { timeout: 10000 }); // others are lazy-loaded on scroll
+            await shot(page, '2-editor');
             return `opened in ${openMs} ms`;
         });
 
@@ -220,6 +228,7 @@ async function main() {
             await page.mouse.down();
             await page.mouse.move(box.x + 300, box.y + 200, { steps: 8 });
             await page.mouse.up();
+            await shot(page, '3-annotate');
             await page.click('#annSave');
             const dims = await page.evaluate(() => new Promise((res) => {
                 const s = editorCtrl.guide.steps[0];
@@ -317,6 +326,7 @@ async function main() {
                 document.getElementById('designCanvas').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true }));
             });
             await page.waitForFunction(() => document.querySelectorAll('.ds-block').length === 2);
+            await shot(page, '4-designer');
             // inline edit of the hero title
             await page.evaluate(() => {
                 const el = document.querySelector('.ds-block [contenteditable][data-field="title"]');
@@ -334,9 +344,13 @@ async function main() {
         await check('language choice persists across windows/pages', async () => {
             await page.evaluate(() => AppI18n.toggleLanguage());
             const lang = await page.evaluate(() => AppI18n.currentLang);
-            await page.evaluate(() => window.electronAPI.openDashboard());
-            await page.waitForFunction(() => location.pathname.endsWith('dashboard.html') && document.querySelector('.project-card'), { timeout: 10000 });
+            await Promise.all([
+                page.waitForNavigation({ waitUntil: 'load', timeout: 15000 }),
+                page.evaluate(() => { window.electronAPI.openDashboard(); }),
+            ]);
+            await page.waitForSelector('.project-card', { timeout: 10000 });
             const after = await page.evaluate(() => ({ lang: AppI18n.currentLang, dir: document.documentElement.dir }));
+            await shot(page, '5-dashboard-ar');
             await page.evaluate(() => AppI18n.toggleLanguage());
             assert(after.lang === lang, JSON.stringify({ lang, after }));
             return `${lang} / dir=${after.dir}`;
