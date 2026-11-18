@@ -4,7 +4,7 @@ function editorI18n(k, vars) {
 }
 
 function esc(s) {
-  return String(s || '').replace(/&/g, '&').replace(/</g, '<').replace(/>/g, '>').replace(/"/g, '"');
+  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
 /** OpenCode Zen free-tier models (curated): free ids + Big Pickle stealth model. */
@@ -142,24 +142,18 @@ class EditorController {
         clearInterval(self._autoSaveTimer);
         self._autoSaveTimer = null;
       }
+      // v1 dropped up to 30 s of work on close; flush synchronously instead.
+      self._flushOnUnload();
     });
   }
 
+  /** Cheap change detector: the guide JSON with large data URLs reduced to length + tail. */
   _autoSaveFingerprint() {
-    var g = this.guide;
-    if (!g) return '';
-    var steps = g.steps || [];
-    var stepSig = steps.map(function (s) {
-      var shotLen = (s.screenshot && s.screenshot.length) || 0;
-      var annLen = (s.annotatedScreenshot && s.annotatedScreenshot.length) || 0;
-      return [s.id, s.title || '', shotLen, annLen, (s.annotations && s.annotations.length) || 0].join(':');
-    }).join('|');
-    return JSON.stringify({
-      name: g.name,
-      language: g.language || '',
-      stepCount: steps.length,
-      video: g.video ? String(g.video.filePath || g.video.path || '') : '',
-      stepSig: stepSig
+    if (!this.guide) return '';
+    return JSON.stringify(this.guide, function (k, v) {
+      if (k === '_bakedImg' || k === '_composerUi') return undefined;
+      if (typeof v === 'string' && v.length > 2048 && v.lastIndexOf('data:', 0) === 0) return 'D' + v.length + ':' + v.slice(-48);
+      return v;
     });
   }
 
@@ -209,15 +203,12 @@ class EditorController {
   }
 
   startAutoSave() {
+    // Safety net for edits that bypass pushHistory(); the main path is _scheduleAutoSave().
     var self = this;
     this._autoSaveTimer = setInterval(function () {
-      if (!self.guide) return;
-      var hash = self._autoSaveFingerprint();
-      if (hash !== self._lastSavedHash) {
-        self._lastSavedHash = hash;
-        self.saveGuide(true);
-      }
-    }, 30000);
+      if (!self.guide || (self._isUnsavedNewGuide && !self.guide.steps.length)) return;
+      if (self._autoSaveFingerprint() !== self._lastSavedHash) self.saveGuide(true);
+    }, 15000);
   }
 
   showModal(id) {
@@ -241,22 +232,24 @@ class EditorController {
     var self = this;
 
     document.getElementById('startRecordingBtn').addEventListener('click', function () {
-      if (window.electronAPI) {
-        window.electronAPI.startRecording().then(function () {
-          self.showToast(editorI18n('toast_recording_started'), 'success');
-        });
-      }
+      if (!window.electronAPI) return;
+      // Persist pending edits first; the recording becomes a new guide when it stops.
+      var before = self.guide && self.guide.steps && self.guide.steps.length ? self.saveGuide(true) : Promise.resolve();
+      before.then(function () {
+        return window.electronAPI.startRecording(self._recordingOptions(null, 0));
+      }).then(function () {
+        self.showToast(editorI18n('toast_recording_started'), 'success');
+      });
     });
 
     document.getElementById('continueRecordingBtn').addEventListener('click', function () {
       if (window.electronAPI && self.guide && self.guide.steps && self.guide.steps.length > 0) {
         var existingCount = self.guide.steps.length;
         self.saveGuide(true).then(function () {
-          // Mark in storage that we're continuing this specific guide
-          chrome.storage.local.set({ continueGuideId: self.guide.id });
-          window.electronAPI.continueRecording(existingCount).then(function () {
-            self.showToast(editorI18n('toast_continue_recording', { n: existingCount + 1 }), 'success');
-          });
+          // New steps are appended to this guide by the main process when recording stops.
+          return window.electronAPI.continueRecording(self._recordingOptions(self.guide.id, existingCount));
+        }).then(function () {
+          self.showToast(editorI18n('toast_continue_recording', { n: existingCount + 1 }), 'success');
         });
       }
     });
@@ -358,11 +351,15 @@ class EditorController {
     document.getElementById('translateApproveBtn').addEventListener('click', function () { self.applyTranslation(); });
     document.getElementById('translateStartBtn').addEventListener('click', function () { self.runTranslationWorkflow(); });
 
+    // Title edits: update immediately, but record one undo entry per typing burst (v1 serialised
+    // the whole guide — screenshots included — on every keystroke).
+    var titleHistoryTimer = null;
     document.getElementById('guideTitle').addEventListener('input', function (e) {
-      if (self.guide) {
-        self.guide.name = e.target.value;
-        self.pushHistory();
-      }
+      if (!self.guide) return;
+      self.guide.name = e.target.value;
+      document.title = 'Steptut - ' + self.guide.name;
+      clearTimeout(titleHistoryTimer);
+      titleHistoryTimer = setTimeout(function () { self.pushHistory(); }, 600);
     });
 
     // --- AI Titles Integration ---
@@ -414,7 +411,7 @@ class EditorController {
 
           // Try to re-select previously saved model
           var savedConfig = await new Promise(function(resolve) {
-            chrome.storage.local.get('ai_config', function(r) { resolve(r.ai_config || {}); });
+            window.electronAPI.getSettings('ai_config').then(function (r) { resolve(r.ai_config || {}); });
           });
           if (savedConfig.model && savedConfig.provider === provider) {
             aiModelSel.value = savedConfig.model;
@@ -484,7 +481,7 @@ class EditorController {
 
     // Open AI Settings Modal: load saved config and auto-fetch
     document.getElementById('aiTitlesBtn').addEventListener('click', async function () {
-      chrome.storage.local.get('ai_config', async function (r) {
+      window.electronAPI.getSettings('ai_config').then(async function (r) {
         if (r.ai_config) {
           aiProviderSel.value = r.ai_config.provider || 'openrouter';
           // Toggle custom URL visibility
@@ -572,7 +569,7 @@ class EditorController {
           });
 
           var savedCfg = await new Promise(function(resolve) {
-            chrome.storage.local.get('ai_config', function(r) { resolve(r.ai_config || {}); });
+            window.electronAPI.getSettings('ai_config').then(function (r) { resolve(r.ai_config || {}); });
           });
           if (savedCfg.model && savedCfg.provider === provider) {
             artModelSel.value = savedCfg.model;
@@ -699,7 +696,7 @@ class EditorController {
           logoRemoveBtn.style.display = 'inline-block';
           if (document.getElementById('extractBrandBtn')) document.getElementById('extractBrandBtn').style.display = 'inline-block';
           logoUploadText.textContent = file.name.substring(0, 20);
-          chrome.storage.local.set({ steptut_logo: self._logoDataUrl });
+          window.electronAPI.setSettings({ steptut_logo: self._logoDataUrl });
           self._updateLogoStatusHints();
           self.schedulePreviewUpdate();
         };
@@ -711,12 +708,12 @@ class EditorController {
         logoRemoveBtn.style.display = 'none';
         logoUploadText.textContent = editorI18n('logo_pick_file');
         logoFileInput.value = '';
-        chrome.storage.local.remove('steptut_logo');
+        window.electronAPI.removeSettings('steptut_logo');
         self._updateLogoStatusHints();
         self.schedulePreviewUpdate();
       });
       // Load saved logo
-      chrome.storage.local.get('steptut_logo', function (r) {
+      window.electronAPI.getSettings('steptut_logo').then(function (r) {
         if (r.steptut_logo) {
           self._logoDataUrl = r.steptut_logo;
           logoPreview.src = self._logoDataUrl;
@@ -764,7 +761,7 @@ class EditorController {
       document.getElementById('pdfLogoSize').value = size;
       // Save logo
       if (self._logoDataUrl) {
-        chrome.storage.local.set({ steptut_logo: self._logoDataUrl });
+        window.electronAPI.setSettings({ steptut_logo: self._logoDataUrl });
         logoPreview.src = self._logoDataUrl;
         logoPreview.style.display = 'block';
         logoRemoveBtn.style.display = 'inline-block';
@@ -777,7 +774,7 @@ class EditorController {
     });
     document.getElementById('logoModalRemove').addEventListener('click', function () {
       self._logoDataUrl = null;
-      chrome.storage.local.remove('steptut_logo');
+      window.electronAPI.removeSettings('steptut_logo');
       logoPreview.style.display = 'none';
       logoRemoveBtn.style.display = 'none';
       logoUploadText.textContent = editorI18n('logo_pick_file');
@@ -829,9 +826,9 @@ class EditorController {
 
     document.getElementById('annColor').addEventListener('input', function (e) { self.annColor = e.target.value; });
     document.getElementById('annSize').addEventListener('input', function (e) { self.annSize = parseInt(e.target.value); });
-    document.getElementById('annUndo').addEventListener('click', function () { self.anns.pop(); self.redrawAnns(); });
+    document.getElementById('annUndo').addEventListener('click', function () { self.anns.pop(); self._annBaseDirty = true; self.redrawAnns(); });
     document.getElementById('annClear').addEventListener('click', async function () {
-      if (await appConfirm(editorI18n('ann_clear_confirm'), editorI18n('dialog_confirm_title'))) { self.anns = []; self.redrawAnns(); }
+      if (await appConfirm(editorI18n('ann_clear_confirm'), editorI18n('dialog_confirm_title'))) { self.anns = []; self._annBaseDirty = true; self.redrawAnns(); }
     });
     document.getElementById('annSave').addEventListener('click', function () { self.saveAnnotations(); });
     document.getElementById('annCancel').addEventListener('click', function () { self.hideModal('annModalOverlay'); });
@@ -909,77 +906,17 @@ class EditorController {
   async loadGuide() {
     var params = new URLSearchParams(location.search);
     var id = params.get('id');
-    var allData = {};
 
-    try {
-      allData = await chrome.storage.local.get(null);
-    } catch (e) {
-      console.error('Storage error:', e);
-    }
-
-    var guides = allData.guides || [];
-    var currentRec = allData.currentRecording || null;
-
-    // Check if Dashboard passed a specific guideId via IPC global storage
-    if (id) {
-      // URL has id, this takes precedence (e.g. returning from designer)
-      chrome.storage.local.remove('loadGuideId');
-    } else if (allData.loadGuideId) {
-      id = allData.loadGuideId;
-      chrome.storage.local.remove('loadGuideId');
-    }
-
-    console.log('[Editor] Guides:', guides.length, 'ID:', id);
-
-    if (id) {
-      for (var i = 0; i < guides.length; i++) {
-        if (guides[i].id === id) {
-          this.guide = guides[i];
-          break;
-        }
+    if (id && window.electronAPI) {
+      try {
+        this.guide = await window.electronAPI.getGuide(id);
+      } catch (e) {
+        console.error('[Editor] load failed:', e);
       }
+      if (!this.guide) this.showToast(editorI18n('err_guide_not_found') !== 'err_guide_not_found' ? editorI18n('err_guide_not_found') : 'Guide not found', 'error');
     }
-
-    if (!this.guide && currentRec && currentRec.steps && currentRec.steps.length > 0 && !id) {
-      this.guide = currentRec;
-    }
-
-    // Handle "Continue Recording" — append new steps to existing guide
-    var continueId = allData.continueGuideId || null;
-    if (continueId) {
-      chrome.storage.local.remove('continueGuideId');
-      // Find the existing guide
-      if (!this.guide || this.guide.id !== continueId) {
-        for (var ci = 0; ci < guides.length; ci++) {
-          if (guides[ci].id === continueId) {
-            this.guide = guides[ci];
-            break;
-          }
-        }
-      }
-      // Get new recorded steps and append
-      if (this.guide && window.electronAPI) {
-        try {
-          var newSteps = await window.electronAPI.getRecordedData();
-          if (newSteps && newSteps.length > 0) {
-            console.log('[Editor] Continue recording: appending', newSteps.length, 'new steps to', this.guide.steps.length, 'existing');
-            for (var ns = 0; ns < newSteps.length; ns++) {
-              this.guide.steps.push(newSteps[ns]);
-            }
-            this.renumber();
-            this.showToast(editorI18n('toast_steps_imported', { n: newSteps.length }), 'success');
-          }
-        } catch (e) {
-          console.error('[Editor] Failed to get continued steps:', e);
-        }
-      }
-    }
-
-    // Default to a new guide if empty, instead of the latest guide, to avoid confusion.
-    // If the user meant to open the last guide, they'd click it from the Dashboard.
 
     if (!this.guide) {
-      // Use crypto.randomUUID() for better uniqueness, fallback to timestamp + random
       var newId = (typeof crypto !== 'undefined' && crypto.randomUUID)
         ? crypto.randomUUID()
         : Date.now().toString(36) + Math.random().toString(36).substr(2, 9);
@@ -991,66 +928,44 @@ class EditorController {
         url: '',
         steps: []
       };
+      this._isUnsavedNewGuide = true;
     }
     if (!Array.isArray(this.guide.steps)) {
       this.guide.steps = [];
     }
 
     // Migrate old steps: move description to title if title is generic
-    var migrated = false;
     for (var m = 0; m < this.guide.steps.length; m++) {
       var st = this.guide.steps[m];
       if (st.description && (!st.title || /^(الخطوة|Step) \d+/.test(st.title))) {
         st.title = st.description;
-        migrated = true;
       }
       delete st.description;
     }
-    if (migrated) console.log('[Editor] Migrated description to title for old steps');
 
     console.log('[Editor] Loaded:', this.guide.name, this.guide.steps.length, 'steps');
-
-    // Load video data from Electron recording (file-based, not dataUrl)
-    if (window.electronAPI && window.electronAPI.getRecordedVideo) {
-      try {
-        var videoInfo = await window.electronAPI.getRecordedVideo();
-        if (videoInfo && videoInfo.videoPath) {
-          this.guide.video = {
-            filePath: videoInfo.videoPath,
-            stepTimestamps: videoInfo.stepTimestamps || [],
-            duration: videoInfo.duration || 0,
-            hasVideo: true
-          };
-          console.log('[Editor] Video recorded:', videoInfo.videoPath, 'Timestamps:', videoInfo.stepTimestamps.length);
-        }
-      } catch (e) {
-        console.warn('[Editor] Failed to get recorded video:', e);
-      }
-    }
-
-    // Legacy: Load video data from separate storage if available
-    if (this.guide.video && this.guide.video.hasVideo && !this.guide.video.dataUrl && !this.guide.video.filePath) {
-      var self2 = this;
-      var videoKey = 'steptut_video_' + this.guide.id;
-      try {
-        var vResult = await new Promise(function (resolve) {
-          chrome.storage.local.get(videoKey, resolve);
-        });
-        if (vResult[videoKey]) {
-          this.guide.video.dataUrl = vResult[videoKey];
-          console.log('[Editor] Video data loaded from separate storage, size:', (vResult[videoKey].length / 1024 / 1024).toFixed(2), 'MB');
-        }
-      } catch (e) {
-        console.warn('[Editor] Failed to load video data:', e);
-      }
-    }
 
     document.getElementById('guideTitle').value = this.guide.name;
     document.title = 'Steptut - ' + this.guide.name;
     this.pushHistory();
+    this._lastSavedHash = this._autoSaveFingerprint();
     await this.loadDesignerBlocks();
     this.render();
     this._initVideoBar();
+    if (window.SteptutLibs) SteptutLibs.prefetch('html2canvas', 'jspdf');
+  }
+
+  /** Options for a recording session (localised step titles are generated by the main process). */
+  _recordingOptions(guideId, existingCount) {
+    return {
+      guideId: guideId || null,
+      existingCount: existingCount || 0,
+      language: this._exportLangIsEn() ? 'en' : 'ar',
+      defaultName: editorI18n('rec_new_guide_name', { time: new Date().toLocaleTimeString(this._exportLangIsEn() ? 'en-US' : 'ar-EG') }),
+      stepTitleTpl: editorI18n('rec_step_title_tpl'),
+      clickLabelTpl: editorI18n('rec_click_label_tpl'),
+      desktopLabel: editorI18n('rec_desktop_label')
+    };
   }
 
   _openLogoModal() {
@@ -1114,7 +1029,7 @@ class EditorController {
     if (video.dataUrl) {
       player.src = video.dataUrl;
     } else if (video.filePath) {
-      player.src = 'file://' + video.filePath;
+      player.src = window.electronAPI ? window.electronAPI.fileUrl(video.filePath) : ('file://' + video.filePath);
     }
 
     var expanded = false;
@@ -1366,10 +1281,10 @@ class EditorController {
         customBaseUrl: voAiProviderSel.value === 'custom' ? voCustomBaseUrl.value.trim() : ''
       }, extra || {});
       return new Promise(function (resolve) {
-        chrome.storage.local.get(['ai_config', 'vo_ai_config'], function (r) {
+        window.electronAPI.getSettings(['ai_config', 'vo_ai_config']).then(function (r) {
           var base = r.vo_ai_config || {};
           var next = Object.assign({}, base, cfg);
-          chrome.storage.local.set({ vo_ai_config: next }, function () { resolve(next); });
+          window.electronAPI.setSettings({ vo_ai_config: next }).then(function () { resolve(next); });
         });
       });
     }
@@ -1415,7 +1330,7 @@ class EditorController {
           voModelCount.textContent = editorI18n('ai_models_count', { n: res.models.length });
 
           var saved = await new Promise(function (resolve) {
-            chrome.storage.local.get(['vo_ai_config', 'ai_config'], function (r) { resolve(r.vo_ai_config || r.ai_config || {}); });
+            window.electronAPI.getSettings(['vo_ai_config', 'ai_config']).then(function (r) { resolve(r.vo_ai_config || r.ai_config || {}); });
           });
           if (saved.model && saved.provider === provider) voAiModelSel.value = saved.model;
           if (!voAiModelSel.value && res.models.length) {
@@ -1488,7 +1403,7 @@ class EditorController {
     // Restore separate voiceover script-AI settings when panel opens
     function voRestoreAiSettings() {
       self._voRestoreAiSettings = voRestoreAiSettings;
-      chrome.storage.local.get(['vo_ai_config', 'ai_config'], async function (r) {
+      window.electronAPI.getSettings(['vo_ai_config', 'ai_config']).then(async function (r) {
         var cfg = r.vo_ai_config || r.ai_config || {};
         if (cfg.provider) voAiProviderSel.value = cfg.provider;
         var provider = voAiProviderSel.value;
@@ -1540,7 +1455,7 @@ class EditorController {
         try {
           // Prefer the dedicated voiceover script model; fall back to article AI config
           var cfg = await new Promise(function (resolve) {
-            chrome.storage.local.get(['vo_ai_config', 'ai_config'], function (r) {
+            window.electronAPI.getSettings(['vo_ai_config', 'ai_config']).then(function (r) {
               resolve(r.vo_ai_config && r.vo_ai_config.provider && (r.vo_ai_config.model || r.vo_ai_config.provider === 'custom')
                 ? r.vo_ai_config
                 : (r.ai_config || {}));
@@ -1658,7 +1573,7 @@ class EditorController {
 
           // If we have frames but model likely can't see images — warn once, then proceed
           if (hasFrames && !maybeVision) {
-            var cont = await window.appAlert(
+            var cont = await window.appConfirm(
               editorI18n('vo_warn_no_vision', { model: cfg.model }),
               editorI18n('art_warn_no_vision_title')
             );
@@ -1897,6 +1812,7 @@ class EditorController {
   // AUTO-BLUR VIDEO (OCR-based)
   // =====================
   async autoBlurVideo() {
+    await SteptutLibs.load('tesseract');
     var self = this;
     var video = this.guide.video;
     if (!video || !video.filePath) {
@@ -2214,6 +2130,29 @@ class EditorController {
     document.getElementById('navInfo').textContent = infoText;
   }
 
+  /** Sidebar/preview thumbnail for a stored screenshot (generated once by the main process). */
+  _thumbUrl(src) {
+    var m = /^steptut:\/\/app\/media\/([a-f0-9-]{36})\.(?:png|jpe?g|webp|gif)$/.exec(src || '');
+    return m ? 'steptut://app/media/thumbs/' + m[1] + '.jpg' : src;
+  }
+
+  /** Exports that embed images (PPTX, Markdown, Notion…) need data URLs, not steptut:// URLs. */
+  async _ensureDataUrl(src) {
+    if (!src || src.lastIndexOf('data:', 0) === 0) return src || '';
+    if (window.electronAPI && window.electronAPI.mediaToDataUrl && src.lastIndexOf('steptut://', 0) === 0) {
+      try { return (await window.electronAPI.mediaToDataUrl(src)) || src; } catch (e) { return src; }
+    }
+    try {
+      var blob = await (await fetch(src)).blob();
+      return await new Promise(function (resolve) {
+        var r = new FileReader();
+        r.onload = function () { resolve(r.result); };
+        r.onerror = function () { resolve(src); };
+        r.readAsDataURL(blob);
+      });
+    } catch (e) { return src; }
+  }
+
   renderSidebar() {
     var self = this;
     var list = document.getElementById('stepsList');
@@ -2228,11 +2167,11 @@ class EditorController {
       var s = steps[i];
       var isActive = s.id === this.selectedStepId;
       var title = s.title || ((window.AppI18n ? AppI18n.get('step_label') : 'Step') + ' ' + s.number);
-      var imgSrc = s.annotatedScreenshot || s.screenshot || '';
+      var imgSrc = this._thumbUrl(s.annotatedScreenshot || s.screenshot || '');
 
       html += '<div class="step-thumb ' + (isActive ? 'active' : '') + '" data-id="' + s.id + '" draggable="true">';
       if (imgSrc) {
-        html += '<img src="' + imgSrc + '" alt="">';
+        html += '<img src="' + imgSrc + '" alt="" loading="lazy" decoding="async">';
       } else {
         html += '<div style="width:68px;height:42px;background:#e9ecef;border-radius:5px;flex-shrink:0;"></div>';
       }
@@ -2251,23 +2190,23 @@ class EditorController {
       html += '</div>';
     }
 
-    list.innerHTML = html;
-
     // Show custom designer pages at the bottom of the sidebar
-    if (this._designerCustomPages && this._designerCustomPages.length > 0) {
+    var hasPages = this._designerCustomPages && this._designerCustomPages.length > 0;
+    if (!hasPages) list.innerHTML = html;
+    if (hasPages) {
       var pagesHtml = '<div style="border-top:2px solid #e2e8f0;margin-top:8px;padding-top:8px;">';
       pagesHtml += '<div style="font-size:11px;font-weight:700;color:#6366f1;padding:4px 10px;text-transform:uppercase;letter-spacing:0.5px;"><i class="bi bi-layout-text-window-reverse"></i> ' + editorI18n('custom_pages_heading') + '</div>';
       this._designerCustomPages.forEach(function (page, idx) {
         pagesHtml += '<div class="step-thumb" style="background:#f0f0ff;border:1px dashed #c7d2fe;cursor:pointer;" data-custom-page="' + page.id + '" draggable="true">';
         pagesHtml += '<div style="width:68px;height:42px;background:linear-gradient(135deg,#6366f1,#8b5cf6);border-radius:5px;flex-shrink:0;display:flex;align-items:center;justify-content:center;color:white;font-size:18px;"><i class="bi bi-file-earmark-richtext"></i></div>';
         pagesHtml += '<div class="thumb-info">';
-        pagesHtml += '<div class="thumb-num" style="color:#6366f1;">📄 ' + page.name + '</div>';
+        pagesHtml += '<div class="thumb-num" style="color:#6366f1;">📄 ' + self.esc(page.name) + '</div>';
         pagesHtml += '<div class="thumb-title" style="color:#64748b;">' + editorI18n('blocks_count', { n: page.blocks.length }) + '</div>';
         pagesHtml += '</div>';
         pagesHtml += '</div>';
       });
       pagesHtml += '</div>';
-      list.innerHTML += pagesHtml;
+      list.innerHTML = html + pagesHtml;
 
       // Click to open in designer
       list.querySelectorAll('[data-custom-page]').forEach(function (el) {
@@ -2319,7 +2258,7 @@ class EditorController {
         // Wrap img in a relative container for perfect dot placement
         html += '<div class="screenshot-wrapper" id="sw-' + s.id + '">';
         html += '<div style="position:relative; display:inline-block; max-width:100%;">';
-        html += '<img class="main-screenshot" id="img-' + s.id + '" src="' + (s.annotatedScreenshot || s.screenshot) + '">';
+        html += '<img class="main-screenshot" id="img-' + s.id + '" src="' + (s.annotatedScreenshot || s.screenshot) + '" loading="lazy" decoding="async">';
         html += '<div id="dot-wrap-' + s.id + '" style="position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;"></div>';
         html += '</div>';
 
@@ -2401,7 +2340,8 @@ class EditorController {
     var src = step.annotatedScreenshot || step.screenshot;
     if (!src) return Promise.resolve('');
     var ci = step.clickInfo;
-    if (!ci || ci.x == null || !ci.viewportWidth) return Promise.resolve(src);
+    if (!ci || ci.x == null || !ci.viewportWidth) return this._ensureDataUrl(src);
+    var self = this;
 
     return new Promise(function (resolve) {
       var img = new Image();
@@ -2440,7 +2380,7 @@ class EditorController {
 
         resolve(c.toDataURL('image/png'));
       };
-      img.onerror = function () { resolve(src); };
+      img.onerror = function () { resolve(self._ensureDataUrl(src)); };
       img.src = src;
     });
   }
@@ -2579,11 +2519,14 @@ class EditorController {
       '<button class="prop-btn" id="propUpBtn"><i class="bi bi-image"></i> ' + editorI18n('prop_change_image') + '</button>' +
       '<button class="prop-btn danger" id="propDelBtn"><i class="bi bi-trash"></i> ' + editorI18n('prop_delete') + '</button>';
 
-    document.getElementById('propTitle').addEventListener('change', function (e) { self.updateStep(s.id, 'title', e.target.value); self.renderSidebar(); self.renderContent(); });
+    document.getElementById('propTitle').addEventListener('change', function (e) {
+      self.updateStep(s.id, 'title', e.target.value);
+      var cardInput = document.querySelector('#step-' + CSS.escape(s.id) + ' .step-title-edit');
+      if (cardInput) { cardInput.value = e.target.value; cardInput.title = e.target.value; }
+      self.renderSidebar();
+    });
     document.getElementById('propUrl').addEventListener('change', function (e) {
       self.updateStep(s.id, 'pageUrl', e.target.value.trim());
-      self.renderSidebar();
-      self.renderContent();
     });
     document.getElementById('propAnnBtn').addEventListener('click', function () { self.openAnnotation(s.id); });
     document.getElementById('propUpBtn').addEventListener('click', function () { self.uploadImg(s.id); });
@@ -2592,7 +2535,14 @@ class EditorController {
 
   selectStep(id) {
     this.selectedStepId = id;
-    this.render();
+    // v1 rebuilt the entire page (all full-size images) on every selection / arrow key.
+    document.querySelectorAll('.step-card.active, .step-thumb.active').forEach(function (n) { n.classList.remove('active'); });
+    var card = document.getElementById('step-' + id);
+    if (card) card.classList.add('active');
+    var thumb = document.querySelector('.step-thumb[data-id="' + CSS.escape(id) + '"]');
+    if (thumb) { thumb.classList.add('active'); thumb.scrollIntoView({ block: 'nearest' }); }
+    if (!card) { this.render(); }
+    this.renderProps();
     var el = document.getElementById('step-' + id);
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
     // Seek video to step's timestamp
@@ -2735,32 +2685,52 @@ class EditorController {
       var w = img.width, h = img.height;
       if (w > maxW) { h = h * maxW / w; w = maxW; }
       if (h > maxH) { w = w * maxH / h; h = maxH; }
+      w = Math.round(w); h = Math.round(h);
       self.canvas.width = w; self.canvas.height = h;
       self.canvas._img = img;
+      // Annotations are stored in editor-canvas coordinates; rescale if the window size changed.
+      var base = s.annotationsBase;
+      if (base && base.w && Math.abs(base.w - w) > 1) {
+        var k = w / base.w;
+        self.anns.forEach(function (a) { a.x *= k; a.y *= k; if (a.w != null) a.w *= k; if (a.h != null) a.h *= k; });
+      }
+      self._annBaseDirty = true;
       self.redrawAnns();
       self.showModal('annModalOverlay');
     };
     img.src = s.screenshot;
   }
 
-  redrawAnns() {
+  /**
+   * Redraw the annotation canvas. Committed annotations are cached in an offscreen layer, so while
+   * dragging only the shape being drawn is painted (v1 re-ran every blur region on each mousemove).
+   */
+  redrawAnns(useCache) {
     var c = this.canvas, x = this.ctx, img = c._img;
     if (!img) return;
+    if (!useCache || this._annBaseDirty || !this._annBase || this._annBase.width !== c.width || this._annBase.height !== c.height) {
+      var b = this._annBase || (this._annBase = document.createElement('canvas'));
+      b.width = c.width; b.height = c.height;
+      var bx = b.getContext('2d', { willReadFrequently: true });
+      bx.clearRect(0, 0, b.width, b.height);
+      bx.drawImage(img, 0, 0, b.width, b.height);
+      for (var i = 0; i < this.anns.length; i++) this.drawAnn(this.anns[i], bx);
+      this._annBaseDirty = false;
+    }
     x.clearRect(0, 0, c.width, c.height);
-    x.drawImage(img, 0, 0, c.width, c.height);
-    for (var i = 0; i < this.anns.length; i++) this.drawAnn(this.anns[i]);
+    x.drawImage(this._annBase, 0, 0);
     if (this.currentAnn) this.drawAnn(this.currentAnn);
   }
 
-  drawAnn(a) {
-    var x = this.ctx; x.save();
+  drawAnn(a, ctx, k) {
+    var x = ctx || this.ctx; k = k || 1; x.save();
     x.strokeStyle = a.color; x.fillStyle = a.color; x.lineWidth = a.size; x.lineJoin = 'round'; x.lineCap = 'round';
     if (a.type === 'rect') { x.strokeRect(a.x, a.y, a.w, a.h); }
     else if (a.type === 'circle') { x.beginPath(); x.ellipse(a.x + a.w / 2, a.y + a.h / 2, Math.abs(a.w) / 2, Math.abs(a.h) / 2, 0, 0, Math.PI * 2); x.stroke(); }
     else if (a.type === 'arrow') { var an = Math.atan2(a.h, a.w), hl = 18; x.beginPath(); x.moveTo(a.x, a.y); x.lineTo(a.x + a.w, a.y + a.h); x.stroke(); x.beginPath(); x.moveTo(a.x + a.w, a.y + a.h); x.lineTo(a.x + a.w - hl * Math.cos(an - Math.PI / 6), a.y + a.h - hl * Math.sin(an - Math.PI / 6)); x.lineTo(a.x + a.w - hl * Math.cos(an + Math.PI / 6), a.y + a.h - hl * Math.sin(an + Math.PI / 6)); x.closePath(); x.fill(); }
     else if (a.type === 'text') { x.font = 'bold ' + Math.max(14, 16 * a.size / 3) + 'px Arial'; x.fillText(a.text || '', a.x, a.y); }
     else if (a.type === 'number') { x.beginPath(); x.arc(a.x, a.y, 16, 0, Math.PI * 2); x.fill(); x.fillStyle = '#fff'; x.font = 'bold 14px Arial'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(a.num || '', a.x, a.y); x.textAlign = 'start'; x.textBaseline = 'alphabetic'; }
-    else if (a.type === 'blur') { this._drawBlurRegion(x, a.x, a.y, a.w, a.h); }
+    else if (a.type === 'blur') { x.restore(); x.save(); this._drawBlurRegion(x, a.x * k, a.y * k, a.w * k, a.h * k); }
     else if (a.type === 'highlight') { x.fillStyle = a.color + '40'; x.fillRect(a.x, a.y, a.w, a.h); }
     x.restore();
   }
@@ -2808,13 +2778,13 @@ class EditorController {
     var r = this.canvas.getBoundingClientRect(), ax = e.clientX - r.left, ay = e.clientY - r.top;
     if (this.annTool === 'text') {
       var t = await appPrompt(editorI18n('prompt_annotation_text'), '', editorI18n('dialog_prompt_title'));
-      if (t) { this.anns.push({ type: 'text', x: ax, y: ay, text: t, color: this.annColor, size: this.annSize }); this.redrawAnns(); }
+      if (t) { this.anns.push({ type: 'text', x: ax, y: ay, text: t, color: this.annColor, size: this.annSize }); this._annBaseDirty = true; this.redrawAnns(); }
       return;
     }
     if (this.annTool === 'number') {
       var defNum = String(this.anns.filter(function (a) { return a.type === 'number'; }).length + 1);
       var n = await appPrompt(editorI18n('prompt_annotation_number'), defNum, editorI18n('dialog_prompt_title'));
-      if (n !== null) { this.anns.push({ type: 'number', x: ax, y: ay, num: n, color: this.annColor, size: this.annSize }); this.redrawAnns(); }
+      if (n !== null) { this.anns.push({ type: 'number', x: ax, y: ay, num: n, color: this.annColor, size: this.annSize }); this._annBaseDirty = true; this.redrawAnns(); }
       return;
     }
     this.isDrawing = true;
@@ -2826,7 +2796,9 @@ class EditorController {
     var r = this.canvas.getBoundingClientRect();
     this.currentAnn.w = (e.clientX - r.left) - this.currentAnn.x;
     this.currentAnn.h = (e.clientY - r.top) - this.currentAnn.y;
-    this.redrawAnns();
+    if (this._annRaf) return;
+    var self = this;
+    this._annRaf = requestAnimationFrame(function () { self._annRaf = null; self.redrawAnns(true); });
   }
 
   annEnd() {
@@ -2834,6 +2806,7 @@ class EditorController {
     this.isDrawing = false;
     if (Math.abs(this.currentAnn.w) > 3 || Math.abs(this.currentAnn.h) > 3) {
       this.anns.push({ type: this.currentAnn.type, x: this.currentAnn.x, y: this.currentAnn.y, w: this.currentAnn.w, h: this.currentAnn.h, color: this.currentAnn.color, size: this.currentAnn.size });
+      this._annBaseDirty = true;
     }
     this.currentAnn = null; this.redrawAnns();
   }
@@ -2841,8 +2814,25 @@ class EditorController {
   saveAnnotations() {
     for (var i = 0; i < this.guide.steps.length; i++) {
       if (this.guide.steps[i].id === this.annStepId) {
-        this.guide.steps[i].annotations = this.anns.slice();
-        this.guide.steps[i].annotatedScreenshot = this.canvas.toDataURL('image/png');
+        var step = this.guide.steps[i];
+        step.annotations = this.anns.slice();
+        step.annotationsBase = { w: this.canvas.width, h: this.canvas.height };
+        if (!this.anns.length) {
+          step.annotatedScreenshot = '';
+        } else {
+          // Render at the screenshot's native resolution (v1 saved the downscaled editor canvas).
+          var img = this.canvas._img;
+          var out = document.createElement('canvas');
+          out.width = img.naturalWidth || img.width;
+          out.height = img.naturalHeight || img.height;
+          var octx = out.getContext('2d', { willReadFrequently: true });
+          octx.drawImage(img, 0, 0, out.width, out.height);
+          var k = out.width / this.canvas.width;
+          octx.setTransform(k, 0, 0, k, 0, 0);
+          for (var a = 0; a < this.anns.length; a++) this.drawAnn(this.anns[a], octx, k);
+          octx.setTransform(1, 0, 0, 1, 0, 0);
+          step.annotatedScreenshot = out.toDataURL('image/png');
+        }
         this.pushHistory();
         break;
       }
@@ -2874,7 +2864,7 @@ class EditorController {
     if (provider === 'custom') {
         configToSave.customBaseUrl = document.getElementById('aiCustomBaseUrl').value.trim();
     }
-    chrome.storage.local.set({ ai_config: configToSave });
+    window.electronAPI.setSettings({ ai_config: configToSave });
     if (window.electronAPI && window.electronAPI.saveSecureKey) {
         await window.electronAPI.saveSecureKey(provider, apiKey);
     }
@@ -2975,7 +2965,7 @@ class EditorController {
     document.getElementById('artUseVideo').disabled = !hasVideo;
     document.getElementById('artVideoInfo').style.display = hasVideo ? 'none' : 'block';
 
-    chrome.storage.local.get('ai_config', async function (r) {
+    window.electronAPI.getSettings('ai_config').then(async function (r) {
       if (r.ai_config) {
         var provider = r.ai_config.provider || 'openrouter';
         document.getElementById('artProvider').value = provider;
@@ -3189,7 +3179,7 @@ class EditorController {
     if (provider === 'custom') {
       configToSave.customBaseUrl = document.getElementById('artCustomBaseUrl').value.trim();
     }
-    chrome.storage.local.set({ ai_config: configToSave });
+    window.electronAPI.setSettings({ ai_config: configToSave });
     if (window.electronAPI && window.electronAPI.saveSecureKey) {
       await window.electronAPI.saveSecureKey(provider, apiKey);
     }
@@ -3707,7 +3697,8 @@ class EditorController {
     if (!this._pendingTranslations || !this._pendingTranslations.length) return;
 
     var newGuide = JSON.parse(JSON.stringify(this.guide));
-    newGuide.id = 'guide_' + Date.now();
+    newGuide.id = (crypto.randomUUID ? crypto.randomUUID() : 'guide_' + Date.now());
+    newGuide.createdAt = new Date().toISOString();
     newGuide.language = this._translateTargetLang || 'en';
 
     var inputs = document.querySelectorAll('.translate-input');
@@ -3727,10 +3718,9 @@ class EditorController {
     }
 
     try {
-      var allData = await chrome.storage.local.get('guides');
-      var guides = allData.guides || [];
-      guides.push(newGuide);
-      await chrome.storage.local.set({ guides: guides });
+      await this.saveGuide(true); // keep the original's pending edits
+      // Screenshots are shared by URL — the copy costs no extra disk space.
+      await window.electronAPI.saveGuide(newGuide);
 
       this.showToast(editorI18n('toast_translated_copy_created'), 'success');
       this.hideModal('translateModalOverlay');
@@ -3814,6 +3804,7 @@ class EditorController {
   }
 
   async autoBlurSensitive() {
+    await SteptutLibs.load('tesseract');
     if (!this.guide || !this.guide.steps.length) { this.showToast(editorI18n('err_no_steps'), 'error'); return; }
 
     var self = this;
@@ -4103,92 +4094,185 @@ class EditorController {
     });
   }
 
-  // Strip heavy binary data from guide clone for lightweight history storage
-  _stripHeavyData(guideJson) {
-    var g = JSON.parse(guideJson);
-    if (g.steps) {
-      for (var i = 0; i < g.steps.length; i++) {
-        delete g.steps[i].screenshot;
-        delete g.steps[i].annotatedScreenshot;
-        delete g.steps[i]._bakedImg;
-      }
+  // =====================
+  // HISTORY (undo / redo)
+  // =====================
+  // Entries are JSON snapshots in which large data: URLs (unsaved edits) are replaced by tokens,
+  // so a snapshot costs a few KB. Unlike v1, undo also reverts image edits (annotations, blur, uploads).
+
+  _blobToken(str) {
+    if (!this._blobTokens) { this._blobTokens = new Map(); this._blobByToken = new Map(); this._blobSeq = 0; }
+    var t = this._blobTokens.get(str);
+    if (!t) {
+      t = '@@blob:' + (++this._blobSeq) + '@@';
+      this._blobTokens.set(str, t);
+      this._blobByToken.set(t, str);
     }
-    if (g.video) { delete g.video.dataUrl; }
-    return JSON.stringify(g);
+    return t;
   }
 
-  // Cache current heavy data (screenshots etc.) keyed by step id
-  _cacheHeavyData() {
-    if (!this._heavyCache) this._heavyCache = {};
-    if (this.guide && this.guide.steps) {
-      for (var i = 0; i < this.guide.steps.length; i++) {
-        var s = this.guide.steps[i];
-        if (s.screenshot) this._heavyCache['ss_' + s.id] = s.screenshot;
-        if (s.annotatedScreenshot) this._heavyCache['as_' + s.id] = s.annotatedScreenshot;
-        if (s._bakedImg) this._heavyCache['bi_' + s.id] = s._bakedImg;
-      }
-    }
-    if (this.guide && this.guide.video && this.guide.video.dataUrl) {
-      this._heavyCache['videoDataUrl'] = this.guide.video.dataUrl;
-    }
+  _lightJson(value) {
+    var self = this;
+    return JSON.stringify(value, function (k, v) {
+      if (k === '_bakedImg' || k === '_composerUi') return undefined;
+      if (typeof v === 'string' && v.length > 2048 && v.charCodeAt(0) === 100 && v.lastIndexOf('data:', 0) === 0) return self._blobToken(v);
+      return v;
+    });
   }
 
-  // Restore heavy data into a parsed guide object from cache
-  _restoreHeavyData(guide) {
-    if (!this._heavyCache) return guide;
-    if (guide.steps) {
-      for (var i = 0; i < guide.steps.length; i++) {
-        var s = guide.steps[i];
-        if (!s.screenshot && this._heavyCache['ss_' + s.id]) s.screenshot = this._heavyCache['ss_' + s.id];
-        if (!s.annotatedScreenshot && this._heavyCache['as_' + s.id]) s.annotatedScreenshot = this._heavyCache['as_' + s.id];
-        if (!s._bakedImg && this._heavyCache['bi_' + s.id]) s._bakedImg = this._heavyCache['bi_' + s.id];
+  _restoreLight(json) {
+    var self = this;
+    return JSON.parse(json, function (k, v) {
+      if (typeof v === 'string' && v.lastIndexOf('@@blob:', 0) === 0 && self._blobByToken) return self._blobByToken.get(v) || '';
+      return v;
+    });
+  }
+
+  /** Drop data URLs no longer referenced by any history entry. */
+  _pruneBlobTokens() {
+    if (!this._blobByToken || !this._blobByToken.size) return;
+    var used = new Set();
+    var re = /@@blob:\d+@@/g;
+    for (var i = 0; i < this.history.length; i++) {
+      var m = this.history[i].match(re);
+      if (m) m.forEach(function (t) { used.add(t); });
+    }
+    var self = this;
+    Array.from(this._blobByToken.keys()).forEach(function (t) {
+      if (!used.has(t)) {
+        self._blobTokens.delete(self._blobByToken.get(t));
+        self._blobByToken.delete(t);
       }
-    }
-    if (guide.video && !guide.video.dataUrl && this._heavyCache['videoDataUrl']) {
-      guide.video.dataUrl = this._heavyCache['videoDataUrl'];
-    }
-    return guide;
+    });
   }
 
   pushHistory() {
-    this._cacheHeavyData();
+    if (!this.guide) return;
+    var snap = this._lightJson(this.guide);
+    if (this.history[this.historyIndex] === snap) return;
     this.historyIndex++;
     this.history = this.history.slice(0, this.historyIndex);
-    this.history.push(this._stripHeavyData(JSON.stringify(this.guide)));
-    if (this.history.length > 15) { this.history.shift(); this.historyIndex--; }
+    this.history.push(snap);
+    if (this.history.length > 40) { this.history.shift(); this.historyIndex--; }
+    this._pruneBlobTokens();
+    this._scheduleAutoSave();
   }
 
-  undo() { if (this.historyIndex <= 0) return; this.historyIndex--; try { this.guide = this._restoreHeavyData(JSON.parse(this.history[this.historyIndex])); document.getElementById('guideTitle').value = this.guide.name; this.render(); } catch (e) { this.showToast(editorI18n('err_undo'), 'error'); } }
-  redo() { if (this.historyIndex >= this.history.length - 1) return; this.historyIndex++; try { this.guide = this._restoreHeavyData(JSON.parse(this.history[this.historyIndex])); document.getElementById('guideTitle').value = this.guide.name; this.render(); } catch (e) { this.showToast(editorI18n('err_redo'), 'error'); } }
+  _applyHistory(index, errKey) {
+    try {
+      this.historyIndex = index;
+      this.guide = this._restoreLight(this.history[index]);
+      document.getElementById('guideTitle').value = this.guide.name;
+      document.title = 'Steptut - ' + this.guide.name;
+      if (this.selectedStepId && !this.guide.steps.some(function (s) { return s.id === this.selectedStepId; }, this)) this.selectedStepId = null;
+      if (Array.isArray(this.guide.videoBlurRegions) || this._videoBlurRegions) {
+        this._videoBlurRegions = (this.guide.videoBlurRegions || []).slice();
+        if (this._renderVideoBlurList) try { this._renderVideoBlurList(); this._renderVideoBlurOverlay(); } catch (e) { /* video bar hidden */ }
+      }
+      this.render();
+      this._scheduleAutoSave();
+    } catch (e) {
+      console.error('[History]', e);
+      this.showToast(editorI18n(errKey), 'error');
+    }
+  }
+
+  undo() { if (this.historyIndex <= 0) return; this._applyHistory(this.historyIndex - 1, 'err_undo'); }
+  redo() { if (this.historyIndex >= this.history.length - 1) return; this._applyHistory(this.historyIndex + 1, 'err_redo'); }
+
+  // =====================
+  // SAVING
+  // =====================
+  // Saves are cheap now (screenshots are files): changes are persisted ~1.5 s after the last edit,
+  // and synchronously when the window is closed.
+
+  _scheduleAutoSave() {
+    if (!this.guide || !window.electronAPI) return;
+    if (this._isUnsavedNewGuide && !this.guide.steps.length) return; // don't litter the library with empty guides
+    var self = this;
+    clearTimeout(this._autoSaveDebounce);
+    this._autoSaveDebounce = setTimeout(function () {
+      if (self._autoSaveFingerprint() !== self._lastSavedHash) self.saveGuide(true);
+    }, 1500);
+  }
+
+  /** After a save, swap the data URLs we sent for the media URLs the main process stored. */
+  _adoptSavedMedia(sent, saved) {
+    if (!saved || !Array.isArray(saved.steps) || !this.guide || !Array.isArray(this.guide.steps)) return;
+    var byId = {};
+    saved.steps.forEach(function (s) { byId[s.id] = s; });
+    var self = this;
+    this.guide.steps.forEach(function (step) {
+      var before = sent[step.id];
+      var after = byId[step.id];
+      if (!before || !after) return;
+      ['screenshot', 'annotatedScreenshot'].forEach(function (f) {
+        var v = before[f];
+        if (v && v.lastIndexOf('data:', 0) === 0 && step[f] === v && after[f] && after[f] !== v) {
+          step[f] = after[f];
+          // keep undo snapshots pointing at the stored file instead of the data URL
+          if (self._blobTokens && self._blobTokens.has(v)) {
+            var t = self._blobTokens.get(v);
+            self._blobByToken.set(t, after[f]);
+            self._blobTokens.delete(v);
+          }
+        }
+      });
+    });
+    if (this.guide.video && this.guide.video.dataUrl && saved.video && saved.video.filePath) this.guide.video = saved.video;
+  }
 
   async saveGuide(silent) {
-    try {
-      var r = await chrome.storage.local.get('guides');
-      var g = r.guides || [];
-      var idx = -1;
-      for (var i = 0; i < g.length; i++) { if (g[i].id === this.guide.id) { idx = i; break; } }
-      if (idx >= 0) g[idx] = this.guide; else g.push(this.guide);
-      await chrome.storage.local.set({ guides: g });
-      await chrome.storage.local.remove('currentRecording');
-      if (silent) {
-        var saveBtn = document.getElementById('saveBtn');
-        if (saveBtn) {
-          var autoStr = editorI18n('save_auto');
-          var saveStr = editorI18n('save_btn');
-          saveBtn.innerHTML = '<i class="bi bi-check-circle-fill"></i> <span data-i18n="save_auto">' + autoStr + '</span>';
-          setTimeout(function () { 
-            saveBtn.innerHTML = '<i class="bi bi-check-circle-fill"></i> <span data-i18n="save_btn">' + saveStr + '</span>'; 
-          }, 2000);
-        }
-      } else {
-        this.showToast(editorI18n('toast_saved'), 'success');
-      }
-    } catch (e) {
-      var errMsg = editorI18n('err_save_failed');
-      if (e && e.message && e.message.includes('QUOTA')) errMsg = editorI18n('err_storage_quota');
-      if (!silent) this.showToast(errMsg, 'error');
-      console.error('[Steptut] Save error:', e);
+    if (!this.guide || !window.electronAPI) return;
+    if (this._savePromise) {
+      // A save is in flight: run exactly one more afterwards with the latest state.
+      this._saveQueued = true;
+      return this._savePromise;
     }
+    var self = this;
+    this._savePromise = (async function () {
+      var sent = {};
+      self.guide.steps.forEach(function (s) { sent[s.id] = { screenshot: s.screenshot, annotatedScreenshot: s.annotatedScreenshot }; });
+      var hash = self._autoSaveFingerprint();
+      try {
+        var saved = await window.electronAPI.saveGuide(self.guide);
+        var editedMeanwhile = self._autoSaveFingerprint() !== hash;
+        self._adoptSavedMedia(sent, saved);
+        // If the user kept editing during the save, leave the guide marked dirty.
+        self._lastSavedHash = editedMeanwhile ? hash : self._autoSaveFingerprint();
+        self._isUnsavedNewGuide = false;
+        if (silent) {
+          var saveBtn = document.getElementById('saveBtn');
+          if (saveBtn) {
+            var autoStr = editorI18n('save_auto');
+            var saveStr = editorI18n('save_btn');
+            saveBtn.innerHTML = '<i class="bi bi-check-circle-fill"></i> <span data-i18n="save_auto">' + autoStr + '</span>';
+            clearTimeout(self._saveBtnTimer);
+            self._saveBtnTimer = setTimeout(function () {
+              saveBtn.innerHTML = '<i class="bi bi-check-circle-fill"></i> <span data-i18n="save_btn">' + saveStr + '</span>';
+            }, 2000);
+          }
+        } else {
+          self.showToast(editorI18n('toast_saved'), 'success');
+        }
+      } catch (e) {
+        if (!silent) self.showToast(editorI18n('err_save_failed'), 'error');
+        console.error('[Steptut] Save error:', e);
+      }
+    })();
+    try { await this._savePromise; } finally { this._savePromise = null; }
+    if (this._saveQueued) {
+      this._saveQueued = false;
+      if (this._autoSaveFingerprint() !== this._lastSavedHash) return this.saveGuide(true);
+    }
+  }
+
+  /** Synchronous flush used when the window is closing. */
+  _flushOnUnload() {
+    if (!this.guide || !window.electronAPI || !window.electronAPI.saveGuideSync) return;
+    if (this._isUnsavedNewGuide && !this.guide.steps.length) return;
+    if (this._autoSaveFingerprint() === this._lastSavedHash) return;
+    try { window.electronAPI.saveGuideSync(this.guide); this._lastSavedHash = this._autoSaveFingerprint(); } catch (e) { console.error(e); }
   }
 
   // =====================
@@ -4876,6 +4960,7 @@ class EditorController {
   }
 
   async exportPDF() {
+    await SteptutLibs.load('jspdf', 'html2canvas');
     var self = this;
     var btn = document.getElementById('confirmPdfExport');
     var prog = document.getElementById('exportProgress');
@@ -5835,6 +5920,7 @@ class EditorController {
   }
 
   async exportPPTX() {
+    await SteptutLibs.load('pptx');
     if (!this.guide || !this.guide.steps.length) {
       await appAlert(editorI18n('alert_no_steps'), editorI18n('dialog_notice'));
       return;
@@ -6135,23 +6221,15 @@ class EditorController {
 
   async loadDesignerBlocks() {
     var self = this;
-    return new Promise((resolve) => {
-      chrome.storage.local.get(['designerBlocks', 'designerPages'], (result) => {
-        var all = result.designerBlocks || {};
-        self._designerCoverBlocks = all[self.guide.id + '_cover'] || [];
-        self._designerConclusionBlocks = all[self.guide.id + '_conclusion'] || [];
-        // Load custom pages
-        var pagesAll = result.designerPages || {};
-        var customPages = pagesAll[self.guide.id] || [];
-        self._designerCustomPages = [];
-        customPages.forEach(function (p) {
-          var pageBlocks = all[self.guide.id + '_' + p.id] || [];
-          if (pageBlocks.length > 0) {
-            self._designerCustomPages.push({ id: p.id, name: p.name, blocks: pageBlocks });
-          }
-        });
-        resolve();
-      });
+    var doc = { pages: [], blocks: {} };
+    try { doc = await window.electronAPI.getDesigner(this.guide.id); } catch (e) { console.warn('[Designer] load failed', e); }
+    var all = doc.blocks || {};
+    self._designerCoverBlocks = all.cover || [];
+    self._designerConclusionBlocks = all.conclusion || [];
+    self._designerCustomPages = [];
+    (doc.pages || []).forEach(function (p) {
+      var pageBlocks = all[p.id] || [];
+      if (pageBlocks.length > 0) self._designerCustomPages.push({ id: p.id, name: p.name, blocks: pageBlocks });
     });
   }
 
@@ -6289,9 +6367,20 @@ class EditorController {
       '</style></head><body>' + bodyContent + '</body></html>';
   }
 
-  exportJSON() {
+  async exportJSON() {
     if (!this.guide) return;
-    this.dl(new Blob([JSON.stringify(this.guide, null, 2)], { type: 'application/json' }), this.guide.name + '.json');
+    var json = JSON.stringify(this.guide, null, 2);
+    if (window.electronAPI && window.electronAPI.saveTextFile) {
+      // Screenshots are inlined by the main process so the file is portable.
+      var saved = await window.electronAPI.saveTextFile({
+        content: json,
+        defaultName: (this.guide.name || 'guide') + '.json',
+        filters: [{ name: 'JSON', extensions: ['json'] }]
+      });
+      if (saved) this.showToast(editorI18n('toast_ok_short'), 'success');
+      return;
+    }
+    this.dl(new Blob([json], { type: 'application/json' }), this.guide.name + '.json');
     this.showToast(editorI18n('toast_ok_short'), 'success');
   }
 
@@ -6316,14 +6405,11 @@ class EditorController {
           if (data.video && (data.video.filePath || data.video.dataUrl)) {
             data.video.hasVideo = true;
           }
-          self.guide = data;
-          document.getElementById('guideTitle').value = data.name || '';
-          document.title = 'Steptut - ' + (data.name || '');
-          self.pushHistory();
-          self.render();
-          self._initVideoBar();
-          await self.saveGuide();
+          var savedDoc = await window.electronAPI.saveGuide(data);
+          self._dirty = false;
           self.showToast(editorI18n('toast_json_imported', { n: data.steps.length }), 'success');
+          // Reload the editor on the imported guide (fresh state, no duplicated listeners).
+          setTimeout(function () { window.location.href = 'editor.html?id=' + encodeURIComponent(savedDoc.id); }, 600);
         } catch (err) {
           self.showToast(editorI18n('toast_json_read_err'), 'error');
         }
@@ -6345,9 +6431,7 @@ class EditorController {
 
   esc(s) {
     if (!s) return '';
-    var d = document.createElement('div');
-    d.textContent = s;
-    return d.innerHTML;
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   }
 
   // Escape for HTML attribute values (also escapes double quotes)
@@ -6530,6 +6614,7 @@ class EditorController {
   }
 
   async _renderStepGif(stepIndex, settings) {
+    await SteptutLibs.load('gif');
     var step = this.guide.steps[stepIndex];
     var s = settings;
     var video = this.guide.video;
@@ -7355,21 +7440,10 @@ class EditorController {
     var applyAccent = document.getElementById('brandApplyAccent');
     var closeBtn = document.getElementById('brandPaletteClose');
 
-    var onApplyFull = function () {
-      self._applyBrandPalette(palette, true);
-      applyFull.removeEventListener('click', onApplyFull);
-    };
-    var onApplyAccent = function () {
-      self._applyBrandPalette(palette, false);
-      applyAccent.removeEventListener('click', onApplyAccent);
-    };
-    var onClose = function () {
-      panel.style.display = 'none';
-      closeBtn.removeEventListener('click', onClose);
-    };
-    applyFull.addEventListener('click', onApplyFull);
-    applyAccent.addEventListener('click', onApplyAccent);
-    closeBtn.addEventListener('click', onClose);
+    // Assign (not add) handlers: re-opening the panel must not stack listeners from earlier palettes.
+    applyFull.onclick = function () { self._applyBrandPalette(palette, true); };
+    applyAccent.onclick = function () { self._applyBrandPalette(palette, false); };
+    closeBtn.onclick = function () { panel.style.display = 'none'; };
   }
 
   _applyBrandPalette(palette, includeBackgrounds) {

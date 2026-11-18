@@ -59,9 +59,11 @@ pauseBtn.addEventListener('click', async () => {
 });
 
 stopBtn.addEventListener('click', async () => {
-    await window.electronAPI.stopRecording();
+    // Give immediate feedback: finishing the video file can take a moment.
     isRecording = false;
+    stopBtn.disabled = true;
     updateUI();
+    await window.electronAPI.stopRecording();
 });
 
 window.electronAPI.onRecordingStep((count) => {

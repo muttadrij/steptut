@@ -42,6 +42,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     removeSettings: (keys) => invoke('settings:remove', keys),
     getDesigner: (guideId) => invoke('designer:get', guideId),
     saveDesigner: (guideId, doc) => invoke('designer:save', guideId, doc),
+    saveDesignerSync: (guideId, doc) => ipcRenderer.sendSync('designer:save-sync', guideId, doc),
 
     // ---- media ----
     mediaToDataUrl: (url) => invoke('media:to-data-url', url),

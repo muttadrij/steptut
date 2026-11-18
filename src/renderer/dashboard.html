@@ -5,7 +5,6 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Steptut - لوحة التحكم</title>
-    <link rel="stylesheet" href="lib/bootstrap.rtl.min.css">
     <link rel="stylesheet" href="lib/bootstrap-icons.min.css">
     <style>
         body {
@@ -288,29 +287,50 @@
             font-size: 15px;
             margin: 0 0 24px;
         }
+
+        .btn-center { margin: 0 auto; }
+        .btn-record { background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%); box-shadow: 0 4px 12px rgba(239, 68, 68, 0.25); }
+        .btn-record:hover { box-shadow: 0 6px 16px rgba(239, 68, 68, 0.35); }
+        .header-section { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; flex-wrap: wrap; }
+        .search-box { position: relative; min-width: 260px; }
+        .search-box i { position: absolute; top: 50%; transform: translateY(-50%); inset-inline-start: 12px; color: #94a3b8; }
+        .search-box input { width: 100%; box-sizing: border-box; padding: 10px 14px; padding-inline-start: 36px; border: 1px solid #e2e8f0; border-radius: 10px; font: inherit; font-size: 14px; background: #fff; outline: none; }
+        .search-box input:focus { border-color: #6366f1; box-shadow: 0 0 0 3px rgba(99, 102, 241, .15); }
+        .projects-grid.is-empty { display: block; }
+        .video-badge { position: absolute; bottom: 10px; inset-inline-start: 10px; background: rgba(15, 23, 42, .75); color: #fff; font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 6px; display: flex; gap: 4px; align-items: center; }
+        .card-actions { inset-inline-end: 12px; left: auto; }
+        .project-card:focus-visible { outline: 3px solid #6366f1; outline-offset: 2px; }
     </style>
 </head>
 
-<body>
+<body data-app-page="dashboard">
     <nav class="dash-nav">
         <div class="nav-brand">
             <img src="assets/logo.png" alt="Steptut" style="height:72px;">
         </div>
         <div class="nav-actions">
-            <!-- We will implement Language toggle soon based on i18n -->
             <button class="btn-lang" id="btnLangToggle" title="Toggle Language">
                 <i class="bi bi-globe"></i> <span id="currentLangLabel">English</span>
             </button>
+            <button class="btn-new btn-record" id="btnRecord">
+                <i class="bi bi-record-circle"></i> <span data-i18n="start_recording">Record</span>
+            </button>
             <button class="btn-new" id="btnNewGuide">
-                <i class="bi bi-plus-lg"></i> <span data-i18n="new_guide">شرح جديد</span>
+                <i class="bi bi-plus-lg"></i> <span data-i18n="new_guide">New Guide</span>
             </button>
         </div>
     </nav>
 
     <div class="container">
         <div class="header-section">
-            <h1 class="page-title" data-i18n="dash_title">شروحاتي ومشاريعي</h1>
-            <p class="page-subtitle" data-i18n="dash_subtitle">اختر شرحاً لتعديله أو ابدأ مشروعاً جديداً</p>
+            <div>
+                <h1 class="page-title" data-i18n="dash_title">My Projects &amp; Guides</h1>
+                <p class="page-subtitle" data-i18n="dash_subtitle">Select a guide to edit or start a new project</p>
+            </div>
+            <div class="search-box">
+                <i class="bi bi-search"></i>
+                <input type="search" id="guideSearch" data-i18n-placeholder="dash_search" placeholder="Search guides…">
+            </div>
         </div>
 
         <div id="projectsGrid" class="projects-grid">
@@ -318,6 +338,7 @@
         </div>
     </div>
 
+    <script src="i18n.js"></script>
     <script src="dashboard.js"></script>
 </body>
 

@@ -607,6 +607,14 @@ const I18N_DICT = {
         "ann_clear_confirm": "Clear all annotations?",
         "toast_steps_imported": "Added {n} new steps!",
         "new_guide_default": "New guide",
+        "rec_new_guide_name": "New guide ({time})",
+        "rec_step_title_tpl": "Step {n}: Click on {app}",
+        "rec_click_label_tpl": "Click on {app}",
+        "rec_desktop_label": "Desktop",
+        "err_guide_not_found": "This guide no longer exists",
+        "dash_updated": "Updated",
+        "dash_video_badge": "Video",
+        "dash_search": "Search guides…",
         "upload_change_image": "Change image",
         "upload_drop_hint": "Drag an image here or click to choose",
         "thumb_min": "m",
@@ -1581,6 +1589,14 @@ const I18N_DICT = {
         "ann_clear_confirm": "مسح الكل؟",
         "toast_steps_imported": "تمت إضافة {n} خطوة جديدة!",
         "new_guide_default": "شرح جديد",
+        "rec_new_guide_name": "شرح جديد ({time})",
+        "rec_step_title_tpl": "الخطوة {n}: انقر على {app}",
+        "rec_click_label_tpl": "نقر على {app}",
+        "rec_desktop_label": "سطح المكتب",
+        "err_guide_not_found": "هذا الشرح لم يعد موجوداً",
+        "dash_updated": "آخر تعديل",
+        "dash_video_badge": "فيديو",
+        "dash_search": "ابحث في الشروحات…",
         "upload_change_image": "تغيير الصورة",
         "upload_drop_hint": "اسحب الصورة هنا أو اضغط للاختيار",
         "thumb_min": "د",
@@ -2059,10 +2075,16 @@ window.__STEPTUT_SELECT_I18N__ = [
 ];
 
 window.AppI18n = {
+    // Language is persisted in the app settings (shared by every window); localStorage is a fallback.
     currentLang: (function () {
-        var s = localStorage.getItem('appLang');
+        var s = (window.electronAPI && window.electronAPI.initialLang) || localStorage.getItem('appLang');
         return s === 'ar' || s === 'en' ? s : 'en';
     })(),
+
+    _persist: function (lang) {
+        try { localStorage.setItem('appLang', lang); } catch (e) { /* ignore */ }
+        if (window.electronAPI && window.electronAPI.setLanguage) window.electronAPI.setLanguage(lang);
+    },
 
     _normalizeLang: function (lang) {
         return lang === 'ar' || lang === 'en' ? lang : 'en';
@@ -2070,13 +2092,13 @@ window.AppI18n = {
 
     init: function () {
         this.currentLang = this._normalizeLang(this.currentLang);
-        localStorage.setItem('appLang', this.currentLang);
+        try { localStorage.setItem('appLang', this.currentLang); } catch (e) { /* ignore */ }
         this.applyLanguage(this.currentLang);
     },
 
     toggleLanguage: function () {
         this.currentLang = this._normalizeLang(this.currentLang) === 'ar' ? 'en' : 'ar';
-        localStorage.setItem('appLang', this.currentLang);
+        this._persist(this.currentLang);
         this.applyLanguage(this.currentLang);
     },
 

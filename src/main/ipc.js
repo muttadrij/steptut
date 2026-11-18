@@ -81,6 +81,9 @@ function registerIpc(ctx) {
     handle('settings:remove', (_e, keys) => { settings.remove(keys); return true; });
     handle('designer:get', (_e, guideId) => designer.get(guideId));
     handle('designer:save', (_e, guideId, doc) => designer.save(guideId, doc));
+    ipcMain.on('designer:save-sync', (event, guideId, doc) => {
+        try { event.returnValue = designer.save(guideId, doc); } catch (e) { logger.error('[IPC] designer:save-sync', e); event.returnValue = false; }
+    });
 
     // ---------------- media ----------------
     handle('media:to-data-url', (_e, url) => media.toDataUrl(url));

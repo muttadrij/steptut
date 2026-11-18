@@ -65,7 +65,10 @@ class WindowManager {
         win.setMenuBarVisibility(false);
         lockNavigation(win);
         if (saved && saved.maximized) win.maximize();
-        win.once('ready-to-show', () => { if (!this._hiddenForRecording) win.show(); });
+        win.once('ready-to-show', () => {
+            this.log.info('[Boot] main window ready in ' + Math.round(process.uptime() * 1000) + ' ms');
+            if (!this._hiddenForRecording) win.show();
+        });
         const remember = () => {
             clearTimeout(this._boundsTimer);
             this._boundsTimer = setTimeout(() => {

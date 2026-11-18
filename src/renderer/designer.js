@@ -5,7 +5,11 @@ var Designer = (function () {
   var selectedBlockId = null;
   var history = [];
   var historyIdx = -1;
-  var dragSrcIdx = null;
+  /** Designer document for this guide: { pages: [{id, name}], blocks: { cover, conclusion, <pageId> } } */
+  var doc = { pages: [], blocks: {} };
+  var saveTimer = null;
+  var renderQueued = false;
+  var historyTimer = null;
 
   function dsT(key, vars) {
     if (!window.AppI18n) return key;
@@ -139,21 +143,16 @@ var Designer = (function () {
       } else {
         sel.appendChild(opt);
       }
-      // Save current page blocks first, THEN switch to new page
+      saveBlocks();      // current page
       savePageList();
-      // Save old target's blocks first (sequential via storageChain)
+      target = pageId;
+      sel.value = pageId;
+      blocks = [];
+      history = [JSON.stringify(blocks)]; historyIdx = 0;
+      renderCanvas();
       saveBlocks();
-      // Now switch target and save empty blocks for new page
-      setTimeout(function () {
-        target = pageId;
-        sel.value = pageId;
-        blocks = [];
-        history = [JSON.stringify(blocks)]; historyIdx = 0;
-        renderCanvas();
-        saveBlocks();
-        updateRemovePageBtn();
-        showToast(dsT('ds_toast_page_created', { name: name }));
-      }, 150); // Small delay to let the first save complete
+      updateRemovePageBtn();
+      showToast(dsT('ds_toast_page_created', { name: name }));
     });
 
     document.getElementById('removePageBtn').addEventListener('click', function () {
@@ -161,12 +160,7 @@ var Designer = (function () {
       if (sel.value === 'cover' || sel.value === 'conclusion') return;
       if (!confirm(dsT('ds_confirm_delete_page'))) return;
       var pageId = sel.value;
-      // Remove from storage
-      chrome.storage.local.get('designerBlocks', function (result) {
-        var all = result.designerBlocks || {};
-        delete all[guideId + '_' + pageId];
-        chrome.storage.local.set({ designerBlocks: all });
-      });
+      delete doc.blocks[pageId];
       // Remove option
       sel.querySelector('option[value="' + pageId + '"]').remove();
       sel.value = 'cover';
@@ -177,18 +171,36 @@ var Designer = (function () {
       showToast(dsT('ds_toast_page_deleted'));
     });
 
-    // Load custom pages
-    loadCustomPages();
-
     document.getElementById('saveDesigner').addEventListener('click', function () {
       saveBlocks();
       showToast(dsT('ds_toast_saved'));
-      setTimeout(function () { goBack(); }, 800);
+      setTimeout(function () { goBack(); }, 500);
     });
     document.getElementById('backToEditor').addEventListener('click', function () {
-      if (blocks.length > 0) saveBlocks();
+      saveBlocks();
       goBack();
     });
+
+    // Inline (contenteditable) edits on the canvas are written back to the block (v1 lost them).
+    var canvasBlocksEl = document.getElementById('canvasBlocks');
+    canvasBlocksEl.addEventListener('focusout', function (e) {
+      var el = e.target.closest && e.target.closest('[contenteditable="true"][data-field]');
+      if (!el) return;
+      var wrap = el.closest('[data-block-id]');
+      var block = wrap && blocks.find(function (b) { return b.id === wrap.dataset.blockId; });
+      if (!block) return;
+      var val = el.innerText.replace(/\u00a0/g, ' ').trim();
+      if (block.content[el.dataset.field] === val) return;
+      block.content[el.dataset.field] = val;
+      pushHistory();
+      saveBlocks();
+      if (selectedBlockId === block.id) showProps();
+    });
+    canvasBlocksEl.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && !e.shiftKey && e.target.closest('[contenteditable="true"]')) { e.preventDefault(); e.target.blur(); }
+    });
+
+    window.addEventListener('beforeunload', function () { flushSave(true); });
     document.getElementById('undoDesigner').addEventListener('click', undo);
     document.getElementById('redoDesigner').addEventListener('click', redo);
     document.getElementById('previewDesigner').addEventListener('click', showPreview);
@@ -203,7 +215,7 @@ var Designer = (function () {
       if (e.key === 'Delete' && selectedBlockId) { removeBlock(selectedBlockId); }
     });
 
-    loadBlocks();
+    loadDoc();
 
     window.addEventListener('languageChanged', function () {
       renderCanvas();
@@ -214,25 +226,51 @@ var Designer = (function () {
   // =====================
   // STORAGE
   // =====================
+  // The whole designer document is loaded once and edited in memory; writes are debounced
+  // (v1 re-read and re-wrote the entire app data store on every keystroke and slider move).
+  async function loadDoc() {
+    try { doc = await window.electronAPI.getDesigner(guideId); } catch (e) { console.error('[Designer] load failed', e); }
+    if (!doc || typeof doc !== 'object') doc = {};
+    if (!Array.isArray(doc.pages)) doc.pages = [];
+    if (!doc.blocks || typeof doc.blocks !== 'object') doc.blocks = {};
+    loadCustomPages();
+    loadBlocks();
+  }
+
   function loadBlocks() {
-    chrome.storage.local.get('designerBlocks', function (result) {
-      var all = result.designerBlocks || {};
-      var key = guideId + '_' + target;
-      blocks = all[key] || [];
-      history = [JSON.stringify(blocks)];
-      historyIdx = 0;
-      renderCanvas();
-      deselectBlock();
-    });
+    blocks = (doc.blocks[target] || []).slice();
+    history = [JSON.stringify(blocks)];
+    historyIdx = 0;
+    renderCanvas();
+    deselectBlock();
   }
 
   function saveBlocks() {
-    chrome.storage.local.get('designerBlocks', function (result) {
-      var all = result.designerBlocks || {};
-      var key = guideId + '_' + target;
-      all[key] = blocks;
-      chrome.storage.local.set({ designerBlocks: all });
-    });
+    doc.blocks[target] = blocks;
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(function () { flushSave(false); }, 400);
+  }
+
+  function flushSave(sync) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    if (!guideId) return Promise.resolve();
+    doc.blocks[target] = blocks;
+    if (sync && window.electronAPI.saveDesignerSync) { window.electronAPI.saveDesignerSync(guideId, doc); return Promise.resolve(); }
+    return window.electronAPI.saveDesigner(guideId, doc).catch(function (e) { console.error('[Designer] save failed', e); });
+  }
+
+  /** Coalesce canvas re-renders to one per frame while typing / dragging sliders. */
+  function renderCanvasSoon() {
+    if (renderQueued) return;
+    renderQueued = true;
+    requestAnimationFrame(function () { renderQueued = false; renderCanvas(); });
+  }
+
+  /** Property edits become one undo step per editing burst. */
+  function pushHistorySoon() {
+    clearTimeout(historyTimer);
+    historyTimer = setTimeout(pushHistory, 500);
   }
 
   // =====================
@@ -244,6 +282,7 @@ var Designer = (function () {
     history.push(snap);
     if (history.length > 50) history.shift();
     historyIdx = history.length - 1;
+    saveBlocks();
   }
 
   function undo() {
@@ -252,6 +291,7 @@ var Designer = (function () {
     blocks = JSON.parse(history[historyIdx]);
     renderCanvas();
     showProps();
+    saveBlocks();
   }
 
   function redo() {
@@ -260,6 +300,7 @@ var Designer = (function () {
     blocks = JSON.parse(history[historyIdx]);
     renderCanvas();
     showProps();
+    saveBlocks();
   }
 
   // =====================
@@ -849,8 +890,9 @@ var Designer = (function () {
         var category = input.dataset.propCat;
         var key = input.dataset.propKey;
         block[category][key] = input.type === 'checkbox' ? input.checked : input.value;
-        renderCanvas();
+        renderCanvasSoon();
         saveBlocks();
+        pushHistorySoon();
       });
     });
 
@@ -863,8 +905,9 @@ var Designer = (function () {
         var reader = new FileReader();
         reader.onload = function () {
           block.content.src = reader.result;
-          renderCanvas();
+          renderCanvasSoon();
           saveBlocks();
+          pushHistorySoon();
         };
         reader.readAsDataURL(file);
       });
@@ -881,8 +924,9 @@ var Designer = (function () {
         var vals = [];
         inputs.forEach(function (inp) { if (inp.value.trim()) vals.push(inp.value.trim()); });
         block[cat][key] = vals.join(sep);
-        renderCanvas();
+        renderCanvasSoon();
         saveBlocks();
+        pushHistorySoon();
       }
 
       listEl.querySelectorAll('.ds-itemlist-input').forEach(function (inp) {
@@ -936,8 +980,9 @@ var Designer = (function () {
           if (icon || text) vals.push((icon ? icon + ' ' : '') + text);
         });
         block[cat][key] = vals.join(sep);
-        renderCanvas();
+        renderCanvasSoon();
         saveBlocks();
+        pushHistorySoon();
       }
 
       listEl.querySelectorAll('.ds-iconlist-icon, .ds-iconlist-text').forEach(function (inp) {
@@ -980,8 +1025,9 @@ var Designer = (function () {
           if (k || v) vals.push(k + keySep + v);
         });
         block[cat][key] = vals.join(sep);
-        renderCanvas();
+        renderCanvasSoon();
         saveBlocks();
+        pushHistorySoon();
       }
 
       listEl.querySelectorAll('.ds-pairlist-key, .ds-pairlist-value').forEach(function (inp) {
@@ -1035,8 +1081,9 @@ var Designer = (function () {
           rows.push(cells.join('|'));
         });
         block.content[rKey] = rows.join('\n');
-        renderCanvas();
+        renderCanvasSoon();
         saveBlocks();
+        pushHistorySoon();
       }
 
       tableEl.querySelectorAll('.ds-table-header-cell, .ds-table-data-cell').forEach(function (inp) {
@@ -1113,8 +1160,9 @@ var Designer = (function () {
           if (name || role || avatar) vals.push(name + '|' + role + '|' + avatar);
         });
         block[cat][key] = vals.join('\n');
-        renderCanvas();
+        renderCanvasSoon();
         saveBlocks();
+        pushHistorySoon();
       }
 
       listEl.querySelectorAll('.ds-member-name, .ds-member-role, .ds-member-avatar').forEach(function (inp) {
@@ -1717,7 +1765,6 @@ var Designer = (function () {
   // =====================
   function exportToHtml() {
     var html = '<!DOCTYPE html><html dir="rtl"><head><meta charset="utf-8">';
-    html += '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4">';
     html += '<style>*{margin:0;padding:0;box-sizing:border-box;}body{font-family:"Cairo",sans-serif;direction:rtl;}img{max-width:100%;}</style>';
     html += '</head><body>';
     blocks.forEach(function (block) {
@@ -1730,7 +1777,16 @@ var Designer = (function () {
   // =====================
   // UTILITIES
   // =====================
+  var qrCache = {};
   function generateQrDataUrl(text, size, fg, bg) {
+    var cacheKey = [text, size, fg, bg].join('|');
+    if (qrCache[cacheKey]) return qrCache[cacheKey];
+    var url = generateQrDataUrlUncached(text, size, fg, bg);
+    if (url) qrCache[cacheKey] = url;
+    return url;
+  }
+
+  function generateQrDataUrlUncached(text, size, fg, bg) {
     try {
       if (typeof QRCode === 'undefined') return '';
       var tmp = document.createElement('div');
@@ -1755,9 +1811,7 @@ var Designer = (function () {
 
   function esc(s) {
     if (!s) return '';
-    var d = document.createElement('div');
-    d.textContent = s;
-    return d.innerHTML;
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   }
 
   function savePageList() {
@@ -1769,34 +1823,25 @@ var Designer = (function () {
         pages.push({ id: opt.value, name: opt.textContent });
       }
     }
-    chrome.storage.local.get('designerPages', function (result) {
-      var all = result.designerPages || {};
-      all[guideId] = pages;
-      chrome.storage.local.set({ designerPages: all });
-    });
+    doc.pages = pages;
+    saveBlocks();
   }
 
   function loadCustomPages() {
-    chrome.storage.local.get('designerPages', function (result) {
-      var all = result.designerPages || {};
-      var pages = all[guideId] || [];
-      var sel = document.getElementById('editTarget');
-      pages.forEach(function (p) {
-        var opt = document.createElement('option');
-        opt.value = p.id;
-        opt.textContent = p.name;
-        sel.appendChild(opt);
-      });
-      // Check URL for target parameter
-      var params = new URLSearchParams(window.location.search);
-      var urlTarget = params.get('target');
-      if (urlTarget) {
-        sel.value = urlTarget;
-        target = urlTarget;
-        loadBlocks();
-      }
-      updateRemovePageBtn();
+    var sel = document.getElementById('editTarget');
+    var conclusionOpt = sel.querySelector('option[value="conclusion"]');
+    doc.pages.forEach(function (p) {
+      var opt = document.createElement('option');
+      opt.value = p.id;
+      opt.textContent = p.name;
+      if (conclusionOpt) sel.insertBefore(opt, conclusionOpt); else sel.appendChild(opt);
     });
+    var urlTarget = new URLSearchParams(window.location.search).get('target');
+    if (urlTarget && sel.querySelector('option[value="' + CSS.escape(urlTarget) + '"]')) {
+      sel.value = urlTarget;
+      target = urlTarget;
+    }
+    updateRemovePageBtn();
   }
 
   function updateRemovePageBtn() {
@@ -1806,8 +1851,9 @@ var Designer = (function () {
   }
 
   function goBack() {
-    var editorUrl = chrome.runtime.getURL('editor.html') + (guideId ? '?id=' + guideId : '');
-    window.location.href = editorUrl;
+    flushSave(false).then(function () {
+      window.location.href = 'editor.html' + (guideId ? '?id=' + encodeURIComponent(guideId) : '');
+    });
   }
 
   function showToast(msg) {
