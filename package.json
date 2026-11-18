@@ -1,8 +1,8 @@
 {
   "name": "steptut-desktop",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "Steptut — desktop app to record steps, build guides, and export to PDF, HTML, PPTX, and more.",
-  "main": "main.js",
+  "main": "src/main/index.js",
   "author": {
     "name": "Muttadrij",
     "email": "muttadrij@gmail.com",
@@ -21,7 +21,10 @@
   ],
   "scripts": {
     "start": "electron .",
-    "test": "node scripts/smoke-test.js",
+    "dev": "STEPTUT_DEV=1 electron .",
+    "test": "node --test test/unit/*.test.js",
+    "test:e2e": "node test/e2e/run.js",
+    "check": "node scripts/check-syntax.js",
     "rebuild:native": "electron-builder install-app-deps",
     "pack": "electron-builder --dir",
     "dist": "electron-builder",
@@ -34,8 +37,7 @@
     "electron-updater": "^6.6.2",
     "ffmpeg-static": "^5.2.0",
     "screenshot-desktop": "^1.15.3",
-    "uiohook-napi": "^1.5.4",
-    "uuid": "^13.0.0"
+    "uiohook-napi": "^1.5.4"
   },
   "devDependencies": {
     "electron": "^41.0.0",
@@ -71,19 +73,39 @@
       "target": [
         "dmg"
       ],
-      "category": "public.app-category.productivity"
+      "category": "public.app-category.productivity",
+      "extendInfo": {
+        "NSScreenCaptureUsageDescription": "Steptut records your screen to build step-by-step guides.",
+        "NSAppleEventsUsageDescription": "Steptut reads the name of the active app to title each recorded step."
+      }
     },
     "linux": {
       "target": [
         "AppImage",
         "deb"
       ],
-      "category": "Utility"
+      "category": "Utility",
+      "executableName": "steptut"
     },
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true
     },
-    "publish": null
+    "publish": null,
+    "files": [
+      "src/**/*",
+      "app.config.js",
+      "package.json",
+      "!**/*.map",
+      "!**/node_modules/*/{CHANGELOG.md,README.md,readme.md,test,tests,__tests__,example,examples,docs}/**"
+    ],
+    "electronLanguages": [
+      "en-US",
+      "en-GB",
+      "ar"
+    ]
+  },
+  "engines": {
+    "node": ">=22.5"
   }
 }
