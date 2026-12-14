@@ -1,3 +1,17 @@
+<div align="center">
+
+[![Website](https://img.shields.io/badge/website-steptut.pages.dev-2ea44f?style=for-the-badge)](https://steptut.pages.dev)
+[![Download](https://img.shields.io/badge/download-latest_release-0969da?style=for-the-badge)](https://github.com/muttadrij/steptut/releases/latest)
+[![Licence](https://img.shields.io/badge/licence-MIT-yellow?style=for-the-badge)](https://github.com/muttadrij/steptut/blob/master/LICENSE)
+[![GitHub stars](https://img.shields.io/github/stars/muttadrij/steptut?style=for-the-badge&label=stars)](https://github.com/muttadrij/steptut/stargazers)
+[![Support](https://img.shields.io/badge/support-buy_me_a_coffee-ff813f?style=for-the-badge)](https://muttadrij.gumroad.com/coffee)
+
+**Record a workflow once, hand over a guide instead of a screen recording.**
+
+<sub>Free and open source under the MIT licence. If Steptut saves you time, you can <a href="https://muttadrij.gumroad.com/coffee">buy me a coffee</a>. It is optional and buys nothing extra, because the app is already free.</sub>
+
+</div>
+
 # Steptut
 
 Steptut records a workflow as ordered steps and turns it into a guide you can export.
