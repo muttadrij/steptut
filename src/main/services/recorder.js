@@ -112,9 +112,17 @@ class Recorder {
         if (now - s.lastCapture < MIN_CAPTURE_INTERVAL) return;
         s.lastCapture = now;
 
-        const job = this._capture(s, e, now).catch((err) => this.log.error('[Recorder] capture error:', err && err.message));
+        const job = this._capture(s, e, now).catch((err) => this._captureFailed(s, err));
         s.pending.add(job);
         job.finally(() => s.pending.delete(job));
+    }
+
+    /** A failed capture used to be silent: the widget kept counting and the guide ended up empty. */
+    _captureFailed(s, err) {
+        this.log.error('[Recorder] capture error:', err && err.message);
+        if (s.captureErrorShown) return;
+        s.captureErrorShown = true;
+        this.widget.send('recording-error', (err && err.message) || 'capture failed');
     }
 
     async _capture(s, e, now) {

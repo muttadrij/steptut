@@ -56,6 +56,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     onRecordingStep: (cb) => on('recording-step', cb),
     onRecordingInit: (cb) => on('recording-init', cb),
     onRecordingPaused: (cb) => on('recording-paused', cb),
+    onRecordingError: (cb) => on('recording-error', cb),
 
     // ---- files / export ----
     selectSavePath: (opts) => invoke('file:select-save-path', opts || {}),
