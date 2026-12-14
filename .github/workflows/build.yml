@@ -10,6 +10,7 @@ jobs:
   build:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -20,11 +21,22 @@ jobs:
             artifacts: |
               dist/*.AppImage
               dist/*.deb
+            setup: sudo apt-get update && sudo apt-get install -y xvfb imagemagick scrot
+            e2e: xvfb-run -a npm run test:e2e
           - os: windows-latest
             name: Windows (NSIS)
             build: npm run dist:win -- --publish never
             artifacts: |
               dist/*.exe
+            setup: ''
+            e2e: npm run test:e2e
+          - os: macos-latest
+            name: macOS (dmg, unsigned)
+            build: npm run dist:mac -- --publish never
+            artifacts: |
+              dist/*.dmg
+            setup: ''
+            e2e: npm run test:e2e
     steps:
       - uses: actions/checkout@v4
 
@@ -32,6 +44,13 @@ jobs:
         with:
           node-version: 22
           cache: npm
+
+      # Linux needs Xvfb (there is no display on the runner) and ImageMagick, which is what
+      # screenshot-desktop shells out to for `import`. Windows and macOS need no display shim:
+      # Electron opens a window on the runner's own desktop session.
+      - name: Install Linux display and capture dependencies
+        if: matrix.setup != ''
+        run: ${{ matrix.setup }}
 
       - name: Install dependencies
         run: npm ci
@@ -42,11 +61,19 @@ jobs:
       - name: Unit tests
         run: npm test
 
-      # The end-to-end suite needs a display plus Xvfb and scrot, so it is not run here.
+      # The end-to-end suite drives a real Electron window with puppeteer-core. It exercises the
+      # editor, exports and the IPC surface, but NOT the parts that need a physical desktop:
+      # screen capture and the global mouse hook are stubbed by fixtures, and the Medium/Notion
+      # composers are not reached at all. If this step fails on a runner, that is a finding, not
+      # a flake to skip: the step is left in for every OS on purpose.
+      - name: End-to-end tests
+        run: ${{ matrix.e2e }}
+
       - name: Build installers
         run: ${{ matrix.build }}
         env:
           GH_TOKEN: ''
+          # Unsigned on purpose: no certificate is configured for this repository.
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
 
       - uses: actions/upload-artifact@v4
