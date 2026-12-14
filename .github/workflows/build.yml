@@ -3,6 +3,7 @@ name: Build installers
 on:
   push:
     branches: [master]
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
@@ -82,3 +83,36 @@ jobs:
           path: ${{ matrix.artifacts }}
           if-no-files-found: error
           retention-days: 14
+
+  # Publishes a GitHub Release for every v* tag, so a version is downloadable
+  # without anyone hand-uploading installers. Uses the workflow's own token.
+  release:
+    name: Publish release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download the three installers
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Create or update the GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: ${{ github.ref_name }}
+          draft: false
+          make_latest: true
+          fail_on_unmatched_files: true
+          files: |
+            artifacts/**/*.AppImage
+            artifacts/**/*.deb
+            artifacts/**/*.exe
+            artifacts/**/*.dmg
+          body: |
+            Steptut records a workflow as ordered steps and turns it into a guide you can export to PDF, HTML, PPTX, Markdown or video. Free and open source under the MIT licence. Everything stays on your machine: no account, no activation.
+
+            Download the installer for your system below. Linux: AppImage (chmod +x, run) or the .deb. Windows: the NSIS .exe. macOS: the .dmg, unsigned, so right-click Open the first time. To run from source: npm install, then npm start, on Node 22 or newer.
