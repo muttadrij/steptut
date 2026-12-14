@@ -21,12 +21,21 @@ function refreshStepCount(n) {
     stepCount.textContent = wgt('wgt_steps', { n: n });
 }
 
+let captureFailed = false;
+
 function updateUI() {
     if (!isRecording) {
         recordingDot.className = 'dot stopped';
         statusLabel.textContent = wgt('wgt_stopped');
         statusLabel.className = 'status-label';
         pauseBtn.style.display = 'none';
+        return;
+    }
+
+    if (captureFailed) {
+        recordingDot.className = 'dot error';
+        statusLabel.textContent = wgt('wgt_capture_error');
+        statusLabel.className = 'status-label error-text';
         return;
     }
 
@@ -86,6 +95,13 @@ window.electronAPI.onRecordingPaused((paused) => {
     isPaused = paused;
     updateUI();
 });
+
+if (window.electronAPI.onRecordingError) {
+    window.electronAPI.onRecordingError(() => {
+        captureFailed = true;
+        updateUI();
+    });
+}
 
 updateUI();
 if (stepOffset === 0) {

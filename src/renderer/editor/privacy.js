@@ -12,7 +12,9 @@ Object.assign(EditorController.prototype, {
     return [
       // Relaxed patterns to handle OCR artifacts (extra spaces, misread chars)
       { name: 'email', regex: /[a-zA-Z0-9._%+\-]{2,}\s*@\s*[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}/g, label: editorI18n('pat_label_email') },
-      { name: 'phone', regex: /(?:\+?\d{1,3}[\s\-]?)?\(?\d{2,4}\)?[\s\-]?\d{3,4}[\s\-]?\d{3,4}/g, label: editorI18n('pat_label_phone') },
+      // Phone numbers need at least one separator between digit groups, otherwise every order id,
+      // timestamp and long number in a screenshot matched ("Order 45678901" was blurred as a phone).
+      { name: 'phone', regex: /(?:\+\d{1,3}[\s.\-]?)?(?:\(\d{1,4}\)[\s.\-]?)?\d{2,4}(?:[\s.\-]\d{2,4}){1,3}/g, label: editorI18n('pat_label_phone') },
       { name: 'creditcard', regex: /\b(?:\d{4}[\s\-]?){3}\d{4}\b/g, label: editorI18n('pat_label_card') },
       { name: 'ip', regex: /\b(?:\d{1,3}\.){3}\d{1,3}\b/g, label: editorI18n('pat_label_ip') },
       { name: 'ssn', regex: /\b\d{3}[\s\-]\d{2}[\s\-]\d{4}\b/g, label: editorI18n('pat_label_ssn') },
@@ -20,6 +22,19 @@ Object.assign(EditorController.prototype, {
       { name: 'secret', regex: /(?:api[_\-]?key|secret[_\-]?key|token|access[_\-]?key|bearer)\s*[:=]\s*\S+/gi, label: editorI18n('pat_label_secret') },
       { name: 'url_auth', regex: /https?:\/\/[^\s:]+:[^\s@]+@[^\s]+/gi, label: editorI18n('pat_label_urlauth') }
     ];
+  },
+
+  /** Reject phone-shaped matches that are really dates, money or versions. */
+  _looksLikePhone(m) {
+    var digits = String(m).replace(/\D/g, '');
+    if (digits.length < 7 || digits.length > 15) return false;
+    // Without a leading + or parentheses, demand a full-length number: "Invoice 2026 0142" is not a phone.
+    if (digits.length < 9 && !/[+(]/.test(m)) return false;
+    if (/^\d{4}[\-\/.]\d{1,2}[\-\/.]\d{1,2}$/.test(m)) return false;
+    if (/^\d{1,2}[\-\/.]\d{1,2}[\-\/.]\d{4}$/.test(m)) return false;
+    if (/^\d+[.,]\d{2}$/.test(m)) return false;
+    if (!/[\s()]/.test(m) && /^\d+([.\-]\d+)+$/.test(m)) return false;
+    return true;
   },
 
   // Pre-process image for better OCR: returns TWO variants for dual-pass
@@ -105,6 +120,7 @@ Object.assign(EditorController.prototype, {
             var matches = original.match(rx);
             if (matches) {
               matches.forEach(function (m) {
+                if (pat.name === 'phone' && !self._looksLikePhone(m)) return;
                 if (m.length > 4) {
                   modified = modified.replace(m, m.substring(0, 2) + '•••' + m.substring(m.length - 2));
                 }
@@ -180,6 +196,7 @@ Object.assign(EditorController.prototype, {
                   var rx = new RegExp(pat.regex.source, pat.regex.flags);
                   var match;
                   while ((match = rx.exec(line.text)) !== null) {
+                    if (pat.name === 'phone' && !self._looksLikePhone(match[0])) continue;
                     var matchStart = match.index;
                     var matchEnd = matchStart + match[0].length;
                     var charPos = 0;
