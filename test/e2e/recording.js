@@ -38,7 +38,7 @@ async function main() {
     const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'steptut-rec-'));
     const electronBin = require(path.join(ROOT, 'node_modules', 'electron'));
     const proc = spawn(electronBin, ['.', `--remote-debugging-port=${PORT}`, '--no-sandbox'], {
-        cwd: ROOT, env: Object.assign({}, process.env, { STEPTUT_DEV: '1', STEPTUT_USER_DATA: userData }), stdio: ['ignore', 'pipe', 'pipe'],
+        cwd: ROOT, env: Object.assign({}, process.env, { STEPTUT_USER_DATA: userData }), stdio: ['ignore', 'pipe', 'pipe'],
     });
     let mainLog = '';
     proc.stdout.on('data', (d) => { mainLog += d; });

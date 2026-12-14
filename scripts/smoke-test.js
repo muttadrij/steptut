@@ -16,7 +16,7 @@ for (const k of required) {
 }
 
 const appCfg = require(path.join(root, 'app.config.js'));
-if (!appCfg.SUPPORT_EMAIL || !appCfg.APP_PUBLIC_URL || !appCfg.GUMROAD_PRODUCT_URL) {
+if (!appCfg.SUPPORT_EMAIL || !appCfg.APP_PUBLIC_URL) {
   console.error('smoke-test: app.config.js incomplete');
   process.exit(1);
 }

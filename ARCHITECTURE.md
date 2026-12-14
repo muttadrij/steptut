@@ -11,11 +11,11 @@ Version 2 keeps every v1 feature and the v1 UI, but rebuilds the foundations.
 ```
 src/
   main/                     Electron main process (Node)
-    index.js                composition root: builds services, protocol, IPC, license gate
+    index.js                composition root: builds services, protocol, IPC, dashboard
     paths.js                userData layout
     logger.js               async buffered file logger
     protocol.js             steptut://app/ protocol (pages, media, thumbnails, ranged video)
-    windows.js              WindowManager: one main window + widget + license + composer windows
+    windows.js              WindowManager: one main window + widget + composer windows
     ipc.js                  every IPC endpoint (thin: validate → delegate to a service)
     services/
       db.js                 SQLite via built-in node:sqlite (WAL), schema migrations
@@ -29,18 +29,16 @@ src/
       media-tools.js        clips, frames, GIF/MP4 encoding, video export, voiceover mux
       composers.js          Medium / Notion publishing windows
       secure-keys.js        API keys: OS keychain (safeStorage) or AES-256-GCM
-      license.js            Gumroad licensing (offline-tolerant)
     ai/                     chat (all providers + SSE), models, OpenCode bridge, translate, TTS
     injected/               composer scripts injected into medium.com / notion.so
   preload/
     app.js                  window.electronAPI for our pages (sandboxed, context-isolated)
-    license.js, composer.js minimal bridges for the license dialog / remote composer pages
+    composer.js             minimal bridge for the remote composer pages
   renderer/                 served from steptut://app/
     dashboard.html/.js      guide library (summaries + thumbnails, search)
     editor.html             editor shell; logic in editor/*.js (see below)
     designer.html/.js       visual block designer for cover / conclusion / custom pages
     widget.html/.js         floating recording controls
-    license.html            activation dialog
     shared/lib-loader.js    on-demand loading of heavy libraries
     i18n.js, templates.js, lib/ (jsPDF, html2canvas, PptxGenJS, Tesseract, QR, GIF encoder)
 test/
@@ -109,7 +107,7 @@ paths must come from a save dialog or the temp folder; local file reads are rest
 ## Data & migration
 
 `userData/` contains `steptut.db` (guides, settings, designer docs), `media/` (+`thumbs/`), `videos/`,
-`voiceover/`, `logs/`, `license.json`, `secure-ai-keys.json`.
+`voiceover/`, `logs/`, `secure-ai-keys.json`.
 
 On first start, v2 imports `steptut-data.json` (guides, unsaved recording, designer blocks/pages,
 settings, legacy video data URLs) and renames it to `steptut-data.v1-backup.json`. The import is
@@ -121,8 +119,7 @@ temp files. Deleting a guide removes its unshared screenshots and its recording.
 ## Commands
 
 ```
-npm start            run the app (packaged-like: license gate active)
-npm run dev          run with STEPTUT_DEV=1 (skips license check, unpackaged only)
+npm start            run the app
 npm test             unit tests (storage, migration, media, AI providers, Voxtral TTS)
 npm run check        syntax check of all first-party JS
 npm run test:e2e     end-to-end suite (Linux: xvfb-run -a npm run test:e2e)

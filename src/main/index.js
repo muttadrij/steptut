@@ -2,8 +2,8 @@
 /**
  * Steptut — main process entry.
  *
- * Composition root: builds the services, registers the protocol and IPC, then shows either the
- * license dialog or the dashboard. See ARCHITECTURE.md for the overall design.
+ * Composition root: builds the services, registers the protocol and IPC, then shows the dashboard.
+ * See ARCHITECTURE.md for the overall design.
  */
 const path = require('path');
 const fs = require('fs');
@@ -18,7 +18,6 @@ const { registerPrivileged, handleProtocol } = require('./protocol');
 if (process.env.STEPTUT_USER_DATA) app.setPath('userData', path.resolve(process.env.STEPTUT_USER_DATA));
 registerPrivileged(protocol);
 
-const DEV_MODE = !app.isPackaged && /^(1|true)$/i.test(String(process.env.STEPTUT_DEV || ''));
 const ROOT = path.join(__dirname, '..', '..');
 const RENDERER_ROOT = path.join(__dirname, '..', 'renderer');
 
@@ -60,7 +59,6 @@ async function boot() {
     const { MediaTools } = require('./services/media-tools');
     const { Recorder } = require('./services/recorder');
     const { SecureKeys } = require('./services/secure-keys');
-    const { License } = require('./services/license');
     const { Composers } = require('./services/composers');
     const { WindowManager } = require('./windows');
     const { registerIpc } = require('./ipc');
@@ -85,11 +83,10 @@ async function boot() {
     const mediaTools = new MediaTools({ paths, logger });
     const recorder = new Recorder({ electron, media, library, paths, logger, widget: windows.widgetPort() });
     const secureKeys = new SecureKeys({ file: paths.secureKeys, keyFile: paths.encryptionKey, safeStorage, logger });
-    const license = new License({ file: paths.license, logger });
     const composers = new Composers({ windows, media, logger });
     tts.init(paths.voiceover);
 
-    ctx = { paths, db, media, settings, designer, library, windows, mediaTools, recorder, secureKeys, license, composers, logger, rendererRoot: RENDERER_ROOT };
+    ctx = { paths, db, media, settings, designer, library, windows, mediaTools, recorder, secureKeys, composers, logger, rendererRoot: RENDERER_ROOT };
 
     handleProtocol(protocol, {
         rendererRoot: RENDERER_ROOT,
@@ -104,36 +101,15 @@ async function boot() {
         dialog.showMessageBox({ type: 'warning', title: 'Steptut', message: 'Could not import data from the previous version.', detail: mig.error });
     }
 
-    await presentLicenseOrDashboard();
+    windows.showDashboard();
 
     app.on('activate', () => {
-        if (!windows.main || windows.main.isDestroyed()) presentLicenseOrDashboard();
+        if (!windows.main || windows.main.isDestroyed()) windows.showDashboard();
     });
 
     // Background housekeeping: unreferenced screenshots and stale temp files.
     setTimeout(() => housekeeping().catch((e) => logger.warn('[Housekeeping]', e.message)), 30000);
     setupAutoUpdate();
-}
-
-async function presentLicenseOrDashboard() {
-    const { windows, license } = ctx;
-    if (DEV_MODE) {
-        logger.info('[License] unpackaged dev build — license check skipped (STEPTUT_DEV)');
-        windows.showDashboard();
-        return;
-    }
-    const saved = license.load();
-    if (!saved || !saved.key) { windows.openLicense(); return; }
-
-    // Open instantly; verify in the background. Only a definitive "invalid" revokes the license.
-    windows.showDashboard();
-    const result = await license.verify(saved.key, false);
-    if (!result.success && !result.network) {
-        logger.warn('[License] revoked:', result.error);
-        await license.revoke();
-        windows.closeAllAppWindows();
-        windows.openLicense();
-    }
 }
 
 async function housekeeping() {

@@ -4,7 +4,7 @@
  *
  * v1 created a new BrowserWindow for every screen switch (dashboard → editor → …) and tracked
  * them in loose globals. Now a single main window navigates between pages (instant switches,
- * one renderer), plus the recording widget, the license dialog and the composer windows.
+ * one renderer), plus the recording widget and the composer windows.
  * Every window is sandboxed with context isolation, and navigation is locked to our origin.
  */
 const path = require('path');
@@ -45,7 +45,6 @@ class WindowManager {
         this.log = deps.logger;
         this.main = null;
         this.widget = null;
-        this.license = null;
         this._boundsTimer = null;
     }
 
@@ -152,32 +151,6 @@ class WindowManager {
             isFocused: () => { const x = w(); return !!(x && x.isFocused()); },
             send: (ch, v) => { const x = w(); if (x) x.webContents.send(ch, v); },
         };
-    }
-
-    // ---------- license ----------
-    openLicense() {
-        if (this.license && !this.license.isDestroyed()) { this.license.focus(); return this.license; }
-        const win = new BrowserWindow({
-            width: 520, height: 640, resizable: false, icon: this.icon, show: false, title: 'Steptut',
-            webPreferences: secureWebPreferences('license.js'),
-        });
-        win.setMenu(null);
-        lockNavigation(win);
-        win.loadURL(pageUrl('license.html'));
-        win.once('ready-to-show', () => win.show());
-        win.on('closed', () => { if (this.license === win) this.license = null; });
-        this.license = win;
-        return win;
-    }
-
-    closeLicense() {
-        if (this.license && !this.license.isDestroyed()) this.license.close();
-        this.license = null;
-    }
-
-    closeAllAppWindows() {
-        for (const w of BrowserWindow.getAllWindows()) { try { w.destroy(); } catch (e) { /* ignore */ } }
-        this.main = null; this.widget = null; this.license = null;
     }
 
     // ---------- external composer windows (Medium / Notion) ----------
