@@ -165,7 +165,7 @@ async function main() {
     const t0 = Date.now();
     const proc = spawn(electronBin, ['.', `--remote-debugging-port=${PORT}`, '--no-sandbox'], {
         cwd: ROOT,
-        env: Object.assign({}, process.env, { STEPTUT_DEV: '1', STEPTUT_USER_DATA: userData, ELECTRON_ENABLE_LOGGING: '1' }),
+        env: Object.assign({}, process.env, { STEPTUT_USER_DATA: userData, ELECTRON_ENABLE_LOGGING: '1' }),
         stdio: ['ignore', 'pipe', 'pipe'],
     });
     let mainLog = '';

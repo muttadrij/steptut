@@ -20,7 +20,7 @@ const tts = require('./ai/tts');
  * @param {object} ctx  service container built in index.js
  */
 function registerIpc(ctx) {
-    const { paths, library, settings, designer, media, mediaTools, recorder, windows, composers, secureKeys, license, logger } = ctx;
+    const { paths, library, settings, designer, media, mediaTools, recorder, windows, composers, secureKeys, logger } = ctx;
     const handle = (channel, fn) => ipcMain.handle(channel, async (event, ...args) => {
         try { return await fn(event, ...args); } catch (e) {
             logger.error('[IPC] ' + channel + ' failed:', e);
@@ -45,7 +45,6 @@ function registerIpc(ctx) {
         supportEmail: appConfig.SUPPORT_EMAIL,
         authorName: appConfig.AUTHOR_NAME,
         authorSite: appConfig.AUTHOR_SITE,
-        gumroadProductUrl: appConfig.GUMROAD_PRODUCT_URL,
         version: app.getVersion(),
     }));
     let brandLogoCache = null;
@@ -212,14 +211,6 @@ function registerIpc(ctx) {
     handle('tts:attach', (_e, opts = {}) => {
         if (!writableOutput(opts.outputPath)) return { error: 'Output path not allowed' };
         return mediaTools.attachVoiceover(opts);
-    });
-
-    // ---------------- license ----------------
-    handle('license:verify', (_e, key) => license.verify(key, true));
-    ipcMain.on('license:activated', async (_e, key) => {
-        await license.save(key, {});
-        windows.closeLicense();
-        windows.showDashboard();
     });
 }
 

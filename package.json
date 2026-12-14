@@ -8,8 +8,8 @@
     "email": "muttadrij@gmail.com",
     "url": "https://steptut.pages.dev/"
   },
-  "homepage": "https://muttadrij.gumroad.com/l/steptut",
-  "license": "UNLICENSED",
+  "homepage": "https://github.com/muttadrij/steptut",
+  "license": "MIT",
   "private": true,
   "keywords": [
     "steptut",
@@ -21,7 +21,6 @@
   ],
   "scripts": {
     "start": "electron .",
-    "dev": "STEPTUT_DEV=1 electron .",
     "test": "node --test test/unit/*.test.js",
     "test:e2e": "node test/e2e/run.js",
     "check": "node scripts/check-syntax.js",

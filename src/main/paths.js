@@ -18,7 +18,6 @@ function createPaths(userData) {
         voiceover: path.join(userData, 'voiceover'),
         logs: path.join(userData, 'logs'),
         temp: path.join(os.tmpdir(), 'steptut'),
-        license: path.join(userData, 'license.json'),
         secureKeys: path.join(userData, 'secure-ai-keys.json'),
         encryptionKey: path.join(userData, '.encryption-key'),
         /** v1 single-file store (migrated once, then renamed). */
