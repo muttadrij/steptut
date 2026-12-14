@@ -3,12 +3,22 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('events');
 const childProcess = require('child_process');
+const fs = require('fs');
 const http = require('http');
+const os = require('os');
+const path = require('path');
 
 const bridgePath = require.resolve('../../src/main/ai/opencode-bridge');
 
 function loadBridge(t) {
     const originalSpawn = childProcess.spawn;
+    // The bridge resolves the CLI from OPENCODE_BIN, ~/.opencode/bin, ~/.local/bin and finally
+    // `which`/`where`. Point OPENCODE_BIN at a throwaway file so resolution never depends on a real
+    // opencode install being present on the machine running the tests.
+    const originalBin = process.env.OPENCODE_BIN;
+    const fakeBin = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'steptut-oc-')), 'opencode');
+    fs.writeFileSync(fakeBin, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+    process.env.OPENCODE_BIN = fakeBin;
     const proc = new EventEmitter();
     proc.stdout = new EventEmitter();
     proc.stderr = new EventEmitter();
@@ -22,6 +32,8 @@ function loadBridge(t) {
     t.after(() => {
         bridge.shutdownOpencode();
         childProcess.spawn = originalSpawn;
+        if (originalBin === undefined) delete process.env.OPENCODE_BIN;
+        else process.env.OPENCODE_BIN = originalBin;
         delete require.cache[bridgePath];
     });
     return bridge;
