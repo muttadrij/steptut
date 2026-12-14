@@ -16,6 +16,7 @@ src/
     logger.js               async buffered file logger
     protocol.js             steptut://app/ protocol (pages, media, thumbnails, ranged video)
     windows.js              WindowManager: one main window + widget + composer windows
+    user-agent.js           Chrome-shaped user agent for the composer windows, built for this platform
     ipc.js                  every IPC endpoint (thin: validate → delegate to a service)
     services/
       db.js                 SQLite via built-in node:sqlite (WAL), schema migrations

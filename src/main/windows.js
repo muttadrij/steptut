@@ -10,6 +10,7 @@
 const path = require('path');
 const { BrowserWindow, screen, shell } = require('electron');
 const { pageUrl, ORIGIN } = require('./protocol');
+const { composerUserAgent } = require('./user-agent');
 
 const PRELOAD_DIR = path.join(__dirname, '..', 'preload');
 
@@ -160,7 +161,14 @@ class WindowManager {
             // Default session on purpose: keeps the user's existing Medium/Notion logins from v1.
             webPreferences: secureWebPreferences('composer.js'),
         });
-        win.webContents.setUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36');
+        // Look like plain Chrome (Medium refuses the Electron token) but stay honest about this
+        // machine: a Windows string on Linux contradicts navigator.platform and the client hints,
+        // and Cloudflare walls the export for it. See user-agent.js.
+        try {
+            win.webContents.setUserAgent(composerUserAgent());
+        } catch (e) {
+            this.log.warn('[Composer] keeping Electron\'s user agent:', e.message);
+        }
         win.webContents.setWindowOpenHandler(({ url: u }) => {
             if (/^https?:\/\//i.test(u)) shell.openExternal(u);
             return { action: 'deny' };
