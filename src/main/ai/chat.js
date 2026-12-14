@@ -10,6 +10,7 @@ function logLine(level, msg) {
     if (level === 'ERROR') logger.error(msg); else if (level === 'WARN') logger.warn(msg); else logger.info(msg);
 }
 const { opencodeBridgeChat, extractOpenAiChatResult, emptyCompletionError } = require('./opencode-bridge');
+const AiProviders = require('../../renderer/shared/ai-providers');
 
 /**
  * @param {Electron.IpcMainInvokeEvent} event  used to stream deltas back ('ai-article-stream')
@@ -197,35 +198,12 @@ async function chatCompletion(event, { provider, apiKey, model, messages, custom
     }
 
     // --- All other providers (OpenAI-compatible + Anthropic) ---
-    const endpoints = {
-        openai:    'https://api.openai.com/v1/chat/completions',
-        openrouter:'https://openrouter.ai/api/v1/chat/completions',
-        groq:      'https://api.groq.com/openai/v1/chat/completions',
-        anthropic: 'https://api.anthropic.com/v1/messages',
-        deepseek:  'https://api.deepseek.com/chat/completions',
-        mistral:   'https://api.mistral.ai/v1/chat/completions',
-        together:  'https://api.together.xyz/v1/chat/completions',
-        fireworks: 'https://api.fireworks.ai/inference/v1/chat/completions',
-        cerebras:  'https://api.cerebras.ai/v1/chat/completions',
-        deepinfra: 'https://api.deepinfra.com/v1/openai/chat/completions',
-        novita:    'https://api.novita.ai/v3/openai/chat/completions',
-        nvidia:    'https://integrate.api.nvidia.com/v1/chat/completions',
-        opencode:  'https://opencode.ai/zen/v1/chat/completions'
-    };
-
-    let url = endpoints[provider];
-    if (!url) {
-        // Custom URL: append /chat/completions
-        if (customBaseUrl) {
-            try {
-                const parsed = new URL(customBaseUrl);
-                url = parsed.origin + parsed.pathname.replace(/\/+$/, '') + '/chat/completions';
-            } catch (e) {
-                return { error: 'رابط غير صالح' };
-            }
-        } else {
-            return { error: 'رابط غير صالح' };
-        }
+    let url;
+    try {
+        url = AiProviders.providerEndpoint(provider, 'chat', customBaseUrl);
+        if (!url) return { error: provider === 'custom' ? 'Enter the API base URL' : 'Unsupported AI provider' };
+    } catch (e) {
+        return { error: provider === 'custom' ? 'Invalid API base URL' : e.message };
     }
 
     return new Promise((resolve, reject) => {

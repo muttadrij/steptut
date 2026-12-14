@@ -13,13 +13,6 @@ function esc(s) {
   return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
-/** OpenCode Zen free-tier models (curated): free ids + Big Pickle stealth model. */
-function isFreeOpenCodeModel(id) {
-  id = String(id || '');
-  id = id.replace(/^opencode\//i, '');
-  return id === 'big-pickle' || /-free$/i.test(id) || /free/i.test(id);
-}
-
 (function () {
   var _dialogResolve = null;
 
@@ -313,274 +306,34 @@ class EditorController {
       titleHistoryTimer = setTimeout(function () { self.pushHistory(); }, 600);
     });
 
-    // --- AI Titles Integration ---
-    var aiProviderSel = document.getElementById('aiProvider');
-    var aiApiKeyInput = document.getElementById('aiApiKey');
-    var aiModelSel = document.getElementById('aiModelName');
-    var aiCustomModelInput = document.getElementById('aiCustomModelName');
-    var aiCustomUrlGroup = document.getElementById('aiCustomUrlGroup');
-    var aiCustomBaseUrl = document.getElementById('aiCustomBaseUrl');
-    var aiModelSpinner = document.getElementById('aiModelSpinner');
-    var aiModelCount = document.getElementById('aiModelCount');
-
-    // Helper: auto-fetch models for the current provider
-    async function _autoFetchModels() {
-      var provider = aiProviderSel.value;
-      var apiKey = aiApiKeyInput.value.trim();
-      if (!apiKey && provider !== 'custom' && provider !== 'opencode') return;
-
-      aiModelSpinner.style.display = 'inline';
-      aiModelCount.textContent = '';
-      aiModelSel.innerHTML = '<option value="">' + editorI18n('ai_fetching_models') + '</option>';
-
-      try {
-        var fetchArgs = { provider: provider, apiKey: apiKey };
-        if (provider === 'custom') fetchArgs.customBaseUrl = aiCustomBaseUrl.value.trim();
-
-        var res = await window.electronAPI.fetchAiModels(fetchArgs);
-        if (res.error) {
-          aiModelSel.innerHTML = '<option value="">' + editorI18n('ai_fetch_failed', { error: res.error }) + '</option>';
-          aiModelCount.textContent = '';
-        } else if (res.models && res.models.length > 0) {
-          // Sort: free OpenCode models first, then vision, then alphabetically
-          res.models.sort(function(a, b) {
-            if (provider === 'opencode') {
-              var aFree = isFreeOpenCodeModel(a.id), bFree = isFreeOpenCodeModel(b.id);
-              if (aFree && !bFree) return -1;
-              if (!aFree && bFree) return 1;
-            }
-            if (a.vision === true && b.vision !== true) return -1;
-            if (a.vision !== true && b.vision === true) return 1;
-            return a.id.localeCompare(b.id);
-          });
-          aiModelSel.innerHTML = res.models.map(function(m) {
-            var freeTag = (provider === 'opencode' && isFreeOpenCodeModel(m.id)) ? '🆓 ' : '';
-            var label = freeTag + (m.vision === true ? '👓 ' : '') + (m.name || m.id);
-            return '<option value="' + m.id + '">' + label + '</option>';
-          }).join('');
-          aiModelCount.textContent = editorI18n('ai_models_count', { n: res.models.length });
-
-          // Try to re-select previously saved model
-          var savedConfig = await new Promise(function(resolve) {
-            window.electronAPI.getSettings('ai_config').then(function (r) { resolve(r.ai_config || {}); });
-          });
-          if (savedConfig.model && savedConfig.provider === provider) {
-            aiModelSel.value = savedConfig.model;
-          }
-        } else {
-          aiModelSel.innerHTML = '<option value="">' + editorI18n('ai_no_models') + '</option>';
-          aiModelCount.textContent = '';
-        }
-      } catch (e) {
-        aiModelSel.innerHTML = '<option value="">' + editorI18n('ai_connection_error') + '</option>';
-      }
-      aiModelSpinner.style.display = 'none';
-    }
-
-    // Provider change: toggle custom URL, load saved key, auto-fetch
-    aiProviderSel.addEventListener('change', async function() {
-      var provider = this.value;
-      aiModelSel.innerHTML = '<option value="">' + editorI18n('ai_enter_api_key') + '</option>';
-      aiModelCount.textContent = '';
-
-      if (provider === 'custom') {
-        aiCustomUrlGroup.style.display = 'block';
-        aiModelSel.style.display = 'none';
-        aiCustomModelInput.style.display = 'block';
-      } else {
-        aiCustomUrlGroup.style.display = 'none';
-        aiModelSel.style.display = 'block';
-        aiCustomModelInput.style.display = 'none';
-      }
-
-      // Load saved key for this provider
-      if (window.electronAPI && window.electronAPI.getSecureKey) {
-        var savedKey = await window.electronAPI.getSecureKey(provider);
-        aiApiKeyInput.value = savedKey || '';
-        // If key exists, auto-fetch
-        if (savedKey) _autoFetchModels();
-      }
+    // --- AI titles and articles share the same provider/model implementation ---
+    this._titleAiPicker = new AIProviderPicker({
+      provider: 'aiProvider', apiKey: 'aiApiKey', model: 'aiModelName',
+      customModel: 'aiCustomModelName', customUrlGroup: 'aiCustomUrlGroup',
+      customBaseUrl: 'aiCustomBaseUrl', spinner: 'aiModelSpinner', count: 'aiModelCount',
+      refresh: 'aiRefreshModels', settingsKey: 'ai_config', preferVision: true
     });
 
-    // API Key blur: auto-save securely and auto-fetch models
-    aiApiKeyInput.addEventListener('blur', async function() {
-      var provider = aiProviderSel.value;
-      var apiKey = this.value.trim();
-      if (!apiKey) return;
-
-      // Save securely
-      if (window.electronAPI && window.electronAPI.saveSecureKey) {
-        await window.electronAPI.saveSecureKey(provider, apiKey);
-      }
-      // Auto-fetch models
-      _autoFetchModels();
-    });
-
-    // Also handle paste event for instant save
-    aiApiKeyInput.addEventListener('paste', function() {
-      var self2 = this;
-      setTimeout(async function() {
-        var provider = aiProviderSel.value;
-        var apiKey = self2.value.trim();
-        if (!apiKey) return;
-        if (window.electronAPI && window.electronAPI.saveSecureKey) {
-          await window.electronAPI.saveSecureKey(provider, apiKey);
-        }
-        _autoFetchModels();
-      }, 100);
-    });
-
-    // Open AI Settings Modal: load saved config and auto-fetch
-    document.getElementById('aiTitlesBtn').addEventListener('click', async function () {
-      window.electronAPI.getSettings('ai_config').then(async function (r) {
-        if (r.ai_config) {
-          aiProviderSel.value = r.ai_config.provider || 'openrouter';
-          // Toggle custom URL visibility
-          if (r.ai_config.provider === 'custom') {
-            aiCustomUrlGroup.style.display = 'block';
-            aiModelSel.style.display = 'none';
-            aiCustomModelInput.style.display = 'block';
-            aiCustomModelInput.value = r.ai_config.model || '';
-            if (r.ai_config.customBaseUrl) aiCustomBaseUrl.value = r.ai_config.customBaseUrl;
-          } else {
-            aiCustomUrlGroup.style.display = 'none';
-            aiModelSel.style.display = 'block';
-            aiCustomModelInput.style.display = 'none';
-          }
-        }
-        // Load secure API key
-        if (window.electronAPI && window.electronAPI.getSecureKey) {
-          var secureKey = await window.electronAPI.getSecureKey(aiProviderSel.value);
-          aiApiKeyInput.value = secureKey || '';
-          // Auto-fetch if key exists
-          if (secureKey) _autoFetchModels();
-        }
-      });
+    document.getElementById('aiTitlesBtn').addEventListener('click', function () {
       self.showModal('aiSettingsModalOverlay');
+      self._titleAiPicker.restore().catch(function (e) { console.warn('[AI] restore failed:', e); });
     });
-
     document.getElementById('aiCancelBtn').addEventListener('click', function () {
       self.hideModal('aiSettingsModalOverlay');
     });
-
     document.getElementById('aiGenerateBtn').addEventListener('click', function () {
       self.generateAITitles();
     });
 
     // --- AI Article Writer Integration ---
-    self._artAutoFetchModels = null;
-    var artProviderSel = document.getElementById('artProvider');
-    var artApiKeyInput = document.getElementById('artApiKey');
-    var artModelSel = document.getElementById('artModelName');
-    var artCustomModelInput = document.getElementById('artCustomModelName');
-    var artCustomUrlGroup = document.getElementById('artCustomUrlGroup');
-    var artCustomBaseUrl = document.getElementById('artCustomBaseUrl');
-    var artModelSpinner = document.getElementById('artModelSpinner');
-    var artModelCount = document.getElementById('artModelCount');
-
-    async function _artAutoFetchModels() {
-      var provider = artProviderSel.value;
-      var apiKey = artApiKeyInput.value.trim();
-      if (!apiKey && provider !== 'custom' && provider !== 'opencode') return;
-
-      artModelSpinner.style.display = 'inline';
-      artModelCount.textContent = '';
-      artModelSel.innerHTML = '<option value="">' + editorI18n('ai_fetching_models') + '</option>';
-
-      try {
-        var fetchArgs = { provider: provider, apiKey: apiKey };
-        if (provider === 'custom') fetchArgs.customBaseUrl = artCustomBaseUrl.value.trim();
-
-        var res = await window.electronAPI.fetchAiModels(fetchArgs);
-        if (res.error) {
-          artModelSel.innerHTML = '<option value="">' + editorI18n('ai_fetch_failed', { error: res.error }) + '</option>';
-          artModelCount.textContent = '';
-        } else if (res.models && res.models.length > 0) {
-          res.models.sort(function(a, b) {
-            if (provider === 'opencode') {
-              var aFree = isFreeOpenCodeModel(a.id), bFree = isFreeOpenCodeModel(b.id);
-              if (aFree && !bFree) return -1;
-              if (!aFree && bFree) return 1;
-            }
-            if (a.vision === true && b.vision !== true) return -1;
-            if (a.vision !== true && b.vision === true) return 1;
-            return a.id.localeCompare(b.id);
-          });
-          artModelSel.innerHTML = res.models.map(function(m) {
-            var freeTag = (provider === 'opencode' && isFreeOpenCodeModel(m.id)) ? '🆓 ' : '';
-            var label = freeTag + (m.vision === true ? '👓 ' : '') + (m.name || m.id);
-            return '<option value="' + m.id + '">' + label + '</option>';
-          }).join('');
-          artModelCount.textContent = editorI18n('ai_models_count', { n: res.models.length });
-
-          // Remember vision capability per model for the pre-send guard (tri-state: true/false/null)
-          self._artVisionMap = {};
-          res.models.forEach(function (m) {
-            self._artVisionMap[m.id] = (m.vision === true) ? true : (m.vision === false) ? false : null;
-          });
-
-          var savedCfg = await new Promise(function(resolve) {
-            window.electronAPI.getSettings('ai_config').then(function (r) { resolve(r.ai_config || {}); });
-          });
-          if (savedCfg.model && savedCfg.provider === provider) {
-            artModelSel.value = savedCfg.model;
-          }
-        } else {
-          artModelSel.innerHTML = '<option value="">' + editorI18n('ai_no_models') + '</option>';
-          artModelCount.textContent = '';
-        }
-      } catch (e) {
-        artModelSel.innerHTML = '<option value="">' + editorI18n('ai_connection_error') + '</option>';
-      }
-      artModelSpinner.style.display = 'none';
-    }
-    self._artAutoFetchModels = _artAutoFetchModels;
-
-    artProviderSel.addEventListener('change', async function() {
-      var provider = this.value;
-      artModelSel.innerHTML = '<option value="">' + editorI18n('ai_enter_api_key') + '</option>';
-      artModelCount.textContent = '';
-
-      if (provider === 'custom') {
-        artCustomUrlGroup.style.display = 'block';
-        artModelSel.style.display = 'none';
-        artCustomModelInput.style.display = 'block';
-      } else {
-        artCustomUrlGroup.style.display = 'none';
-        artModelSel.style.display = 'block';
-        artCustomModelInput.style.display = 'none';
-      }
-
-      if (window.electronAPI && window.electronAPI.getSecureKey) {
-        var savedKey = await window.electronAPI.getSecureKey(provider);
-        artApiKeyInput.value = savedKey || '';
-        if (savedKey) _artAutoFetchModels();
-      }
+    this._artAiPicker = new AIProviderPicker({
+      provider: 'artProvider', apiKey: 'artApiKey', model: 'artModelName',
+      customModel: 'artCustomModelName', customUrlGroup: 'artCustomUrlGroup',
+      customBaseUrl: 'artCustomBaseUrl', spinner: 'artModelSpinner', count: 'artModelCount',
+      refresh: 'artRefreshModels', settingsKey: 'ai_config', preferVision: true,
+      onModels: function (visionMap) { self._artVisionMap = visionMap; }
     });
-
-    artApiKeyInput.addEventListener('blur', async function() {
-      var provider = artProviderSel.value;
-      var apiKey = this.value.trim();
-      if (!apiKey) return;
-      if (window.electronAPI && window.electronAPI.saveSecureKey) {
-        await window.electronAPI.saveSecureKey(provider, apiKey);
-      }
-      _artAutoFetchModels();
-    });
-
-    artApiKeyInput.addEventListener('paste', function() {
-      var self2 = this;
-      setTimeout(async function() {
-        var provider = artProviderSel.value;
-        var apiKey = self2.value.trim();
-        if (!apiKey) return;
-        if (window.electronAPI && window.electronAPI.saveSecureKey) {
-          await window.electronAPI.saveSecureKey(provider, apiKey);
-        }
-        _artAutoFetchModels();
-      }, 100);
-    });
-
+    self._artAutoFetchModels = function () { return self._artAiPicker.fetchModels(); };
     document.getElementById('aiArticleBtn').addEventListener('click', function () { self.openAIArticleModal(); });
 
     // Live streaming of the AI article being written (main process pushes deltas)

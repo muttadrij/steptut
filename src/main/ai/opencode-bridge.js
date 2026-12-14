@@ -36,13 +36,27 @@ async function resolveOpencodeBin() {
     return null;
 }
 
-let _ocServe = null; // { url, password, proc, readyAt }
+let _ocServe = null; // { url, password, proc, readyAt, apiVersion }
+
+/** Detect the V2 HTTP API, while retaining compatibility with the V1 local server. */
+async function opencodeHealth(serve, timeoutMs = 3000) {
+    const v2 = await ocHttp(serve, 'GET', '/api/info', null, timeoutMs);
+    if (v2 && !v2.error) return { ok: true, apiVersion: 2 };
+    // Connection failures mean there is no server to probe with the legacy route yet.
+    if (!v2 || !v2.status) return { error: (v2 && v2.error) || 'no response' };
+    const v1 = await ocHttp(serve, 'GET', '/global/health', null, timeoutMs);
+    if (v1 && !v1.error) return { ok: true, apiVersion: 1 };
+    return { error: (v1 && v1.error) || v2.error, status: (v1 && v1.status) || v2.status };
+}
 
 async function ensureOpencodeServe(timeoutMs = 45000) {
     if (_ocServe && _ocServe.proc && !_ocServe.proc.killed) {
         try {
-            const health = await ocHttp(_ocServe, 'GET', '/global/health', null, 3000);
-            if (health && !health.error) return _ocServe;
+            const health = await opencodeHealth(_ocServe);
+            if (health.ok) {
+                _ocServe.apiVersion = health.apiVersion;
+                return _ocServe;
+            }
         } catch (e) { /* restart below */ }
         try { _ocServe.proc.kill(); } catch (e) { }
         _ocServe = null;
@@ -79,10 +93,11 @@ async function ensureOpencodeServe(timeoutMs = 45000) {
             return { error: 'opencode serve failed to start: ' + (stderrBuf.slice(-400) || 'exit ' + proc.exitCode) };
         }
         try {
-            const health = await ocHttp(candidate, 'GET', '/global/health', null, 3000);
-            if (health && !health.error) {
+            const health = await opencodeHealth(candidate);
+            if (health.ok) {
+                candidate.apiVersion = health.apiVersion;
                 _ocServe = candidate;
-                logLine('INFO', '[OpenCode] local serve ready at ' + candidate.url);
+                logLine('INFO', '[OpenCode] local serve ready at ' + candidate.url + ' (API v' + health.apiVersion + ')');
                 return _ocServe;
             }
             if (health && health.status) lastHealth = health.status + ':' + String(health.error || '').slice(0, 80);
@@ -239,7 +254,7 @@ async function opencodeBridgeChat({ messages, model, maxTokens, temperature, tim
         'If the user is asking for a voiceover/narration script for a how-to / tutorial video:\n' +
         '- You are writing high-quality spoken narration the voice actor will read over the screen recording.\n' +
         '- Cover every step the user is learning, in order, at natural speaking pace — no fixed word budget, no artificial shortening.\n' +
-        '- Friendly, clear, professional; concrete actions (what to click and why); plain spoken English only.\n' +
+        '- Friendly, clear, professional; concrete actions (what to click and why); use the language requested by the user.\n' +
         '- No markdown, no headings, no emojis, no stage directions, no timestamps in the output.\n' +
         'Output only the finished content — no meta commentary before or after.';
     const sys = (systemText ? systemText + '\n\n' : '') + defaultSystem;
@@ -283,35 +298,75 @@ async function opencodeBridgeChat({ messages, model, maxTokens, temperature, tim
         return t;
     }
 
+    function v2Attachment(file) {
+        const url = String(file.url || '');
+        if (!/^data:[^;]+;base64,[\s\S]+$/.test(url)) return null;
+        return {
+            uri: url,
+            source: { type: 'inline' },
+            name: file.filename || 'image'
+        };
+    }
+
     async function runOnce(systemOverride) {
-        const created = await ocHttp(serve, 'POST', '/session', { title: 'steptut-ai' }, 15000);
+        let apiVersion = serve.apiVersion === 1 ? 1 : 2;
+        async function createSession(version) {
+            if (version === 2) {
+                return ocHttp(serve, 'POST', '/api/session', {
+                    title: 'steptut-ai', model: { providerID: providerID, id: modelID }
+                }, 15000);
+            }
+            return ocHttp(serve, 'POST', '/session', { title: 'steptut-ai' }, 15000);
+        }
+
+        let created = await createSession(apiVersion);
+        // Some development/transitional servers expose the old health route but the new sessions API.
+        if (created.error && (created.status === 404 || created.status === 405)) {
+            apiVersion = apiVersion === 2 ? 1 : 2;
+            created = await createSession(apiVersion);
+        }
         if (created.error || !created.json) {
             return { error: 'OpenCode session create failed: ' + (created.error || 'no body') };
         }
-        const sessionID = created.json.id || created.json.sessionID || created.json;
+        serve.apiVersion = apiVersion;
+        const sessionInfo = created.json.data || created.json;
+        const sessionID = sessionInfo.id || sessionInfo.sessionID || sessionInfo;
         if (!sessionID || typeof sessionID !== 'string') {
             return { error: 'OpenCode session create returned no id: ' + JSON.stringify(created.json).slice(0, 200) };
         }
+        const sessionPath = (apiVersion === 2 ? '/api/session/' : '/session/') + encodeURIComponent(sessionID);
 
-        const body = {
-            model: { providerID: providerID, modelID: modelID },
-            system: systemOverride || sys,
-            parts: parts,
-            tools: {}
-        };
-
-        const sent = await ocHttp(serve, 'POST', '/session/' + encodeURIComponent(sessionID) + '/prompt_async', body, 30000);
+        let sent;
+        if (apiVersion === 2) {
+            const files = fileParts.map(v2Attachment);
+            if (files.some(function (file) { return !file; })) {
+                try { await ocHttp(serve, 'DELETE', sessionPath, null, 5000); } catch (e) { }
+                return { error: 'OpenCode V2 image attachments must use base64 data URLs' };
+            }
+            sent = await ocHttp(serve, 'POST', sessionPath + '/prompt', {
+                text: (systemOverride || sys) + '\n\n' + prompt,
+                files: files
+            }, 30000);
+        } else {
+            sent = await ocHttp(serve, 'POST', sessionPath + '/prompt_async', {
+                model: { providerID: providerID, modelID: modelID },
+                system: systemOverride || sys,
+                parts: parts,
+                tools: {}
+            }, 30000);
+        }
         if (sent.error) {
-            try { await ocHttp(serve, 'DELETE', '/session/' + encodeURIComponent(sessionID), null, 5000); } catch (e) { }
+            try { await ocHttp(serve, 'DELETE', sessionPath, null, 5000); } catch (e) { }
             return { error: 'OpenCode prompt failed: ' + sent.error };
         }
 
+        const messagesPath = sessionPath + '/message?limit=20' + (apiVersion === 2 ? '&order=asc' : '');
         let lastText = '';
         let sawError = null;
         const deadline = Date.now() + Math.min(timeoutMs || 180000, Math.max(30000, (timeoutMs || 180000)));
         while (Date.now() < deadline) {
             await new Promise((r) => setTimeout(r, 900));
-            const list = await ocHttp(serve, 'GET', '/session/' + encodeURIComponent(sessionID) + '/message?limit=20', null, 15000);
+            const list = await ocHttp(serve, 'GET', messagesPath, null, 15000);
             if (list.error) { sawError = list.error; continue; }
             const parsed = parseBridgeMessages(list.json);
             if (parsed.err) sawError = parsed.err;
@@ -326,7 +381,7 @@ async function opencodeBridgeChat({ messages, model, maxTokens, temperature, tim
             if (parsed.done && !lastText.trim() && sawError) break;
             if (parsed.done && !lastText.trim()) {
                 await new Promise((r) => setTimeout(r, 500));
-                const list2 = await ocHttp(serve, 'GET', '/session/' + encodeURIComponent(sessionID) + '/message?limit=20', null, 15000);
+                const list2 = await ocHttp(serve, 'GET', messagesPath, null, 15000);
                 if (!list2.error) {
                     const p2 = parseBridgeMessages(list2.json);
                     if (p2.acc) lastText = p2.acc;
@@ -336,22 +391,22 @@ async function opencodeBridgeChat({ messages, model, maxTokens, temperature, tim
             }
         }
 
-        try { await ocHttp(serve, 'DELETE', '/session/' + encodeURIComponent(sessionID), null, 5000); } catch (e) { /* keep server */ }
+        try { await ocHttp(serve, 'DELETE', sessionPath, null, 5000); } catch (e) { /* keep server */ }
         return { text: lastText, sawError: sawError };
     }
 
     function parseBridgeMessages(listJson) {
         const arr = Array.isArray(listJson) ? listJson
-            : (listJson && (listJson.messages || listJson.items)) || [];
+            : (listJson && (listJson.data || listJson.messages || listJson.items)) || [];
         let acc = '';
         let done = false;
         let err = null;
         let completed = false;
         for (const item of arr) {
             const info = item.info || item;
-            const role = info.role || item.role;
+            const role = info.role || item.role || (info.type === 'assistant' || item.type === 'assistant' ? 'assistant' : '');
             if (role !== 'assistant') continue;
-            const partsArr = item.parts || info.parts || [];
+            const partsArr = item.parts || info.parts || item.content || info.content || [];
             for (const part of partsArr) {
                 if (part.type === 'text' && part.text) acc += part.text;
             }

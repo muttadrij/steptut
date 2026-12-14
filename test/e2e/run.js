@@ -71,10 +71,46 @@ async function makeFixtures(userData) {
         designerBlocks: { '1700000000001_cover': [{ id: 'blk_1', type: 'hero', content: { title: 'Cover title', subtitle: 'Sub' }, style: { bg: '#312e81', color: '#fff', subtitleColor: '#c7d2fe', fontSize: '32', subtitleSize: '16', padding: '60', align: 'center' } }] },
         designerPages: {},
         ai_config: { provider: 'openrouter', model: 'demo' },
+        vo_tts_config: { model: 'voxtral-mini-tts-2603', voiceId: 'voice_478', language: 'en' },
     };
     fs.writeFileSync(path.join(userData, 'steptut-data.json'), JSON.stringify(legacy));
     const size = fs.statSync(path.join(userData, 'steptut-data.json')).size;
     return { legacySize: size };
+}
+
+// ---------------------------------------------------------------- local AI fixture
+function startAiApi() {
+    const requests = [];
+    const server = http.createServer((req, res) => {
+        let body = '';
+        req.on('data', (chunk) => { body += chunk; });
+        req.on('end', () => {
+            requests.push({ method: req.method, path: req.url, body });
+            res.setHeader('Content-Type', 'application/json');
+            if (req.method === 'GET' && req.url === '/v1/models') {
+                res.end(JSON.stringify({ data: [
+                    { id: 'text-only', name: 'Text only', capabilities: { vision: false } },
+                    { id: 'vision-custom', name: 'Vision custom', capabilities: { vision: true } },
+                    { id: 'voxtral-mini-tts-3-0', name: 'Must not appear in chat models' },
+                ] }));
+                return;
+            }
+            if (req.method === 'POST' && req.url === '/v1/chat/completions') {
+                res.end(JSON.stringify({
+                    id: 'chatcmpl-local',
+                    choices: [{ message: { role: 'assistant', content: 'مرحباً بكم في هذا الشرح العملي. سننتقل عبر الخطوات بوضوح ونتعرف على كل إجراء يظهر على الشاشة.' }, finish_reason: 'stop' }],
+                }));
+                return;
+            }
+            res.statusCode = 404;
+            res.end(JSON.stringify({ error: { message: 'Unknown local endpoint' } }));
+        });
+    });
+    return new Promise((resolve) => {
+        server.listen(0, '127.0.0.1', () => resolve({
+            server, requests, baseUrl: `http://127.0.0.1:${server.address().port}/v1`,
+        }));
+    });
 }
 
 // ---------------------------------------------------------------- app
@@ -123,6 +159,7 @@ async function main() {
     log('userData', userData);
     const fx = await makeFixtures(userData);
     log('v1 store size', (fx.legacySize / 1024).toFixed(0), 'KB');
+    const aiApi = await startAiApi();
 
     const electronBin = require(path.join(ROOT, 'node_modules', 'electron'));
     const t0 = Date.now();
@@ -259,6 +296,110 @@ async function main() {
             await page.waitForFunction(async () => (await window.electronAPI.getGuide('1700000000001')).name === 'Renamed guide', { timeout: 6000, polling: 300 });
         });
 
+        await check('shared AI pickers preserve saved/custom models and reuse selection', async () => {
+            await page.evaluate(async (baseUrl) => {
+                await window.electronAPI.setSettings({
+                    ai_config: { provider: 'custom', model: 'saved-model', customBaseUrl: baseUrl },
+                    vo_ai_config: {},
+                });
+            }, aiApi.baseUrl);
+            await page.click('#aiTitlesBtn');
+            await page.waitForFunction(() => {
+                const sel = document.getElementById('aiModelName');
+                return !sel.disabled && sel.value === 'saved-model' && sel.options.length === 3;
+            }, { timeout: 10000 });
+            const title = await page.evaluate(() => ({
+                provider: document.getElementById('aiProvider').value,
+                customVisible: document.getElementById('aiCustomModelName').style.display !== 'none',
+                fetchedVisible: document.getElementById('aiModelName').style.display !== 'none',
+                models: [...document.getElementById('aiModelName').options].map(o => ({ id: o.value, label: o.textContent })),
+            }));
+            assert(title.provider === 'custom' && title.customVisible && title.fetchedVisible, JSON.stringify(title));
+            assert(title.models.some(m => m.id === 'saved-model' && /not in current catalog/.test(m.label)), 'saved model not preserved');
+            assert(title.models.some(m => m.id === 'vision-custom' && /👓/.test(m.label)), 'vision metadata missing');
+            assert(!title.models.some(m => /voxtral-mini-tts/.test(m.id)), 'TTS model leaked into chat picker');
+
+            await page.select('#aiModelName', 'vision-custom');
+            await page.waitForFunction(async () => {
+                const r = await window.electronAPI.getSettings(['ai_config', 'ai_model_preferences']);
+                return r.ai_config.model === 'vision-custom' && r.ai_model_preferences.custom.model === 'vision-custom';
+            }, { timeout: 6000, polling: 200 });
+            await page.click('#aiCancelBtn');
+            await page.click('#aiArticleBtn');
+            await page.waitForFunction(() => {
+                const sel = document.getElementById('artModelName');
+                return !sel.disabled && sel.value === 'vision-custom' && sel.options.length === 2;
+            }, { timeout: 10000 });
+            const article = await page.evaluate(() => ({
+                provider: document.getElementById('artProvider').value,
+                manual: document.getElementById('artCustomModelName').value,
+            }));
+            assert(article.provider === 'custom' && article.manual === 'vision-custom', JSON.stringify(article));
+            return 'saved model restored; vision selection shared by titles and articles';
+        });
+
+        await check('Voxtral 3 migration, Arabic voice and AI script generation', async () => {
+            const migrated = await page.evaluate(() => window.electronAPI.getSettings('vo_tts_config'));
+            assert(migrated.vo_tts_config.model === 'voxtral-mini-tts-3-0', JSON.stringify(migrated));
+            await page.click('#artCloseBtn');
+            await page.click('#videoVoiceoverBtn');
+            await page.waitForFunction(() => {
+                const sel = document.getElementById('voAiModelName');
+                return !sel.disabled && sel.value === 'vision-custom';
+            }, { timeout: 10000 });
+            await page.evaluate(() => {
+                editorCtrl._voVoices = [
+                    { id: 'voice_478', name: 'Sheila', languages: ['en_US'], gender: 'female', type: 'preset', generation: 3 },
+                    { id: 'voice_479', name: 'Maryam', languages: ['ar'], gender: 'female', type: 'preset', generation: 3 },
+                ];
+                const lang = document.getElementById('voLanguage');
+                lang.value = 'ar';
+                lang.dispatchEvent(new Event('change', { bubbles: true }));
+            });
+            await page.waitForFunction(async () => {
+                const r = await window.electronAPI.getSettings('vo_tts_config');
+                return document.getElementById('voVoiceSel').value === 'voice_479' && r.vo_tts_config.language === 'ar';
+            }, { timeout: 6000, polling: 200 });
+            const arabicUi = await page.evaluate(() => ({
+                direction: document.getElementById('voScriptTa').style.direction,
+                voiceText: document.getElementById('voVoiceSel').selectedOptions[0].textContent,
+                model: document.getElementById('voTtsModel').value,
+            }));
+            assert(arabicUi.direction === 'rtl' && /Maryam/.test(arabicUi.voiceText) && arabicUi.model === 'voxtral-mini-tts-3-0', JSON.stringify(arabicUi));
+
+            await page.click('#voGenScriptBtn');
+            await page.waitForFunction(() => document.getElementById('voScriptTa').value.includes('مرحباً') && !document.getElementById('voGenScriptBtn').disabled, { timeout: 30000, polling: 300 });
+            const chat = aiApi.requests.filter(r => r.path === '/v1/chat/completions').pop();
+            assert(chat, 'local chat endpoint was not called');
+            const payload = JSON.parse(chat.body);
+            assert(payload.model === 'vision-custom', 'voiceover did not reuse selected model');
+            const content = payload.messages[0].content;
+            const prompt = typeof content === 'string' ? content : content.find(p => p.type === 'text' && /ROLE:/.test(p.text)).text;
+            assert(/Modern Standard Arabic/.test(prompt), 'Arabic prompt missing');
+            assert(!/high-quality English voiceover/.test(prompt), 'English-only prompt remains');
+            await shot(page, '6-voiceover-ar');
+
+            // Automatic migration must not override a deliberate legacy-model selection.
+            await page.select('#voTtsModel', 'voxtral-mini-tts-2603');
+            await page.waitForFunction(async () => {
+                const r = await window.electronAPI.getSettings('vo_tts_config');
+                return r.vo_tts_config.model === 'voxtral-mini-tts-2603' && r.vo_tts_config.legacyExplicit === true;
+            }, { timeout: 6000, polling: 200 });
+            const legacyRestored = await page.evaluate(async () => {
+                document.getElementById('voTtsModel').value = 'voxtral-mini-tts-3-0';
+                await editorCtrl._voRestoreTtsSettings();
+                return document.getElementById('voTtsModel').value;
+            });
+            assert(legacyRestored === 'voxtral-mini-tts-2603', 'explicit legacy model was migrated again');
+            await page.select('#voTtsModel', 'voxtral-mini-tts-3-0');
+            await page.waitForFunction(async () => {
+                const r = await window.electronAPI.getSettings('vo_tts_config');
+                return r.vo_tts_config.model === 'voxtral-mini-tts-3-0' && r.vo_tts_config.legacyExplicit === false;
+            }, { timeout: 6000, polling: 200 });
+            await page.click('#videoVoiceoverBtn');
+            return 'Maryam voice_479; Arabic RTL script; shared vision model; explicit legacy preference preserved';
+        });
+
         await check('PDF export renders all pages', async () => {
             const r = await page.evaluate(async () => {
                 await SteptutLibs.load('jspdf', 'html2canvas');
@@ -388,6 +529,7 @@ async function main() {
         proc.kill('SIGTERM');
         await sleep(1000);
         try { proc.kill('SIGKILL'); } catch (e) { /* ignore */ }
+        await new Promise((resolve) => aiApi.server.close(resolve));
     }
 
     const failed = results.filter((r) => !r.ok);
@@ -396,7 +538,7 @@ async function main() {
     if (failed.length) {
         console.log('\n--- main process log (tail) ---\n' + mainLog.split('\n').filter((l) => !/^\s*$/.test(l)).slice(-40).join('\n'));
     }
-    if (!process.env.KEEP_E2E_DATA) fs.rmSync(userData, { recursive: true, force: true });
+    if (!process.env.KEEP_E2E_DATA) fs.rmSync(userData, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     process.exit(failed.length ? 1 : 0);
 }
 

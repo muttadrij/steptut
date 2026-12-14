@@ -205,7 +205,7 @@
         </div>
 
         <div class="ts-group" style="margin-bottom:20px;">
-          <label class="ts-label" style="display:flex; align-items:center; gap:8px;"><span data-i18n="ai_model_label">الموديل (Model)</span> <span id="aiModelSpinner" style="display:none;"><i class="bi bi-arrow-repeat spin-icon" style="font-size:14px; color:#8b5cf6;"></i></span> <span id="aiModelCount" style="font-size:11px; color:#94a3b8; font-weight:400;"></span></label>
+          <label class="ts-label" style="display:flex; align-items:center; gap:8px;"><span data-i18n="ai_model_label">الموديل (Model)</span> <span id="aiModelSpinner" style="display:none;"><i class="bi bi-arrow-repeat spin-icon" style="font-size:14px; color:#8b5cf6;"></i></span> <span id="aiModelCount" style="font-size:11px; color:#94a3b8; font-weight:400;"></span> <button type="button" id="aiRefreshModels" title="Refresh models" data-i18n-title="ai_refresh_models" style="margin-inline-start:auto;border:0;background:transparent;color:#8b5cf6;cursor:pointer;padding:0;"><i class="bi bi-arrow-clockwise"></i></button></label>
           <select id="aiModelName" class="ts-select" style="width:100%; direction:ltr;">
             <option value="" data-i18n="ai_model_placeholder">-- أدخل مفتاح الوصول لجلب الموديلات تلقائياً --</option>
           </select>
@@ -269,7 +269,7 @@
               </select>
             </div>
             <div class="ts-group">
-              <label class="ts-label" style="display:flex; align-items:center; gap:8px;"><span data-i18n="ai_model_label">الموديل (Model)</span> <span id="artModelSpinner" style="display:none;"><i class="bi bi-arrow-repeat spin-icon" style="font-size:14px; color:#8b5cf6;"></i></span> <span id="artModelCount" style="font-size:11px; color:#94a3b8; font-weight:400;"></span></label>
+              <label class="ts-label" style="display:flex; align-items:center; gap:8px;"><span data-i18n="ai_model_label">الموديل (Model)</span> <span id="artModelSpinner" style="display:none;"><i class="bi bi-arrow-repeat spin-icon" style="font-size:14px; color:#8b5cf6;"></i></span> <span id="artModelCount" style="font-size:11px; color:#94a3b8; font-weight:400;"></span> <button type="button" id="artRefreshModels" title="Refresh models" data-i18n-title="ai_refresh_models" style="margin-inline-start:auto;border:0;background:transparent;color:#8b5cf6;cursor:pointer;padding:0;"><i class="bi bi-arrow-clockwise"></i></button></label>
               <select id="artModelName" class="ts-select" style="width:100%; direction:ltr;">
                 <option value="" data-i18n="ai_model_placeholder">-- أدخل مفتاح الوصول لجلب الموديلات تلقائياً --</option>
               </select>
@@ -1206,14 +1206,14 @@
       <div id="videoVoiceoverPanel" style="display:none; margin-top:12px; padding:14px; background:linear-gradient(135deg,#4a044e,#831843); border-radius:12px; border:1px solid rgba(236,72,153,0.35);">
         <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:10px;">
           <div style="color:white; font-size:13px; font-weight:700;"><i class="bi bi-mic-fill" style="color:#f9a8d4;"></i> <span data-i18n="vo_title">AI Voiceover</span></div>
-          <span style="font-size:11px; color:#f9a8d4;" data-i18n="vo_lang_note">The script &amp; voice are English</span>
+          <span style="font-size:11px; color:#f9a8d4;" data-i18n="vo_lang_note">Voxtral TTS 3 · English &amp; Arabic</span>
         </div>
         <div id="voHomeAnchor" style="display:none;"></div>
 
         <div style="margin-bottom:10px; padding:10px; background:rgba(0,0,0,0.25); border:1px solid rgba(251,207,232,0.25); border-radius:8px;">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
             <span style="color:#fbcfe8; font-size:12px; font-weight:700;" data-i18n="vo_script_model_title">Script model (Vision — watches the video)</span>
-            <span id="voModelSpinner" style="display:none; color:#f9a8d4; font-size:12px;"><i class="bi bi-arrow-repeat spin-icon"></i></span>
+            <span style="display:flex;align-items:center;gap:7px;"><span id="voModelSpinner" style="display:none; color:#f9a8d4; font-size:12px;"><i class="bi bi-arrow-repeat spin-icon"></i></span><button type="button" id="voRefreshModels" title="Refresh models" data-i18n-title="ai_refresh_models" style="border:0;background:transparent;color:#f9a8d4;cursor:pointer;padding:0;"><i class="bi bi-arrow-clockwise"></i></button></span>
           </div>
           <div style="display:flex; gap:8px; align-items:center; margin-bottom:8px; flex-wrap:wrap;">
             <label style="color:#fbcfe8; font-size:12px; white-space:nowrap;" data-i18n="ai_provider">Provider</label>
@@ -1258,17 +1258,35 @@
           <input type="password" id="voApiKey" class="ts-input" style="flex:1; direction:ltr; padding:6px 10px; font-size:12px;" placeholder="sk-…" autocomplete="off">
         </div>
 
-        <div style="display:flex; gap:8px; align-items:center; margin-bottom:10px;">
+        <div style="display:grid;grid-template-columns:minmax(220px,2fr) minmax(140px,1fr);gap:10px;margin-bottom:10px;">
+          <div>
+            <label style="color:#fbcfe8;font-size:12px;display:block;margin-bottom:4px;" data-i18n="vo_tts_model">Speech model</label>
+            <select id="voTtsModel" class="ts-select" style="width:100%;direction:ltr;padding:6px 8px;font-size:12px;">
+              <option value="voxtral-mini-tts-3-0" data-i18n="vo_tts_model_3">Voxtral Mini TTS 3 Preview</option>
+              <option value="voxtral-mini-tts-2603" data-i18n="vo_tts_model_2">Voxtral Mini TTS 2 (deprecated)</option>
+            </select>
+          </div>
+          <div>
+            <label style="color:#fbcfe8;font-size:12px;display:block;margin-bottom:4px;" data-i18n="vo_language">Script language</label>
+            <select id="voLanguage" class="ts-select" style="width:100%;padding:6px 8px;font-size:12px;">
+              <option value="en" data-i18n="vo_language_en">English</option>
+              <option value="ar" data-i18n="vo_language_ar">العربية</option>
+            </select>
+          </div>
+        </div>
+
+        <div style="display:flex; gap:8px; align-items:center; margin-bottom:4px;">
           <label style="color:#fbcfe8; font-size:12px; white-space:nowrap;" data-i18n="vo_voice">Voice</label>
           <select id="voVoiceSel" class="ts-select" style="flex:1; direction:ltr; padding:6px 8px; font-size:12px;">
             <option value="" data-i18n="vo_enter_key_first">— enter API key first —</option>
           </select>
-          <button id="voRefreshVoicesBtn" style="background:#334155; color:white; border:none; padding:6px 10px; border-radius:8px; font-size:12px; cursor:pointer;" title="Refresh"><i class="bi bi-arrow-clockwise"></i></button>
+          <button id="voRefreshVoicesBtn" style="background:#334155; color:white; border:none; padding:6px 10px; border-radius:8px; font-size:12px; cursor:pointer;" title="Refresh voices" data-i18n-title="vo_refresh_voices"><i class="bi bi-arrow-clockwise"></i></button>
         </div>
+        <small style="color:#f9a8d4;display:block;margin-bottom:10px;font-size:11px;" data-i18n="vo_voice_hint">Choose a voice tagged for the script language. Arabic: Maryam (voice_479).</small>
 
         <div style="margin-bottom:8px;">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-            <label style="color:#fbcfe8; font-size:12px;" data-i18n="vo_script">Script (English)</label>
+            <label style="color:#fbcfe8; font-size:12px;" data-i18n="vo_script">Script</label>
             <button id="voGenScriptBtn" style="background:linear-gradient(135deg,#2563eb,#4f46e5); color:white; border:none; padding:5px 12px; border-radius:8px; font-size:12px; font-weight:600; cursor:pointer;"><i class="bi bi-stars"></i> <span data-i18n="vo_gen_script">Generate with AI</span></button>
           </div>
           <textarea id="voScriptTa" class="ts-textarea" style="width:100%; min-height:90px; resize:vertical; font-size:13px; direction:ltr;" placeholder="The script will appear here — you can edit it freely…" data-i18n-placeholder="vo_script_ph"></textarea>
@@ -1341,6 +1359,8 @@
   <script src="shared/lib-loader.js"></script>
   <script src="templates.js"></script>
   <script src="i18n.js"></script>
+  <script src="shared/ai-providers.js"></script>
+  <script src="editor/ai-provider.js"></script>
   <script src="editor/core.js"></script>
   <script src="editor/history.js"></script>
   <script src="editor/steps.js"></script>

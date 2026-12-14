@@ -123,7 +123,7 @@ temp files. Deleting a guide removes its unshared screenshots and its recording.
 ```
 npm start            run the app (packaged-like: license gate active)
 npm run dev          run with STEPTUT_DEV=1 (skips license check, unpackaged only)
-npm test             unit tests (storage, migration, media)
+npm test             unit tests (storage, migration, media, AI providers, Voxtral TTS)
 npm run check        syntax check of all first-party JS
 npm run test:e2e     end-to-end suite (Linux: xvfb-run -a npm run test:e2e)
 npm run dist:linux   AppImage + deb   (dist:win / dist:mac on those platforms)

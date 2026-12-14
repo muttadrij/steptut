@@ -13,22 +13,15 @@ Object.assign(EditorController.prototype, {
     var progress = document.getElementById('aiProgress');
     var progressText = document.getElementById('aiProgressText');
     
-    var provider = document.getElementById('aiProvider').value;
+    var aiConfig = this._titleAiPicker.getConfig();
+    var provider = aiConfig.provider;
     var apiKey = document.getElementById('aiApiKey').value.trim();
-    var model = document.getElementById('aiModelName').value.trim();
-    if (provider === 'custom') {
-        model = document.getElementById('aiCustomModelName').value.trim();
-    }
+    var model = aiConfig.model;
 
-    if (!apiKey) { this.showToast(editorI18n('err_api_key_required'), 'error'); return; }
+    if (SteptutAiProviders.requiresApiKey(provider) && !apiKey) { this.showToast(editorI18n('err_api_key_required'), 'error'); return; }
     if (!model) { this.showToast(editorI18n('err_model_required'), 'error'); return; }
 
-    // Save config - Key is saved securely, rest in local storage
-    var configToSave = { provider: provider, model: model };
-    if (provider === 'custom') {
-        configToSave.customBaseUrl = document.getElementById('aiCustomBaseUrl').value.trim();
-    }
-    window.electronAPI.setSettings({ ai_config: configToSave });
+    await this._titleAiPicker.persist();
     if (window.electronAPI && window.electronAPI.saveSecureKey) {
         await window.electronAPI.saveSecureKey(provider, apiKey);
     }
@@ -72,7 +65,7 @@ Object.assign(EditorController.prototype, {
           messages: messages
         };
         if (provider === 'custom') {
-          completionArgs.customBaseUrl = document.getElementById('aiCustomBaseUrl').value.trim();
+          completionArgs.customBaseUrl = aiConfig.customBaseUrl;
         }
         var res = await window.electronAPI.aiChatCompletion(completionArgs);
 
@@ -124,33 +117,10 @@ Object.assign(EditorController.prototype, {
       this.showToast(editorI18n('art_err_no_steps'), 'error');
       return;
     }
-    var self = this;
     var hasVideo = !!(this.guide.video && (this.guide.video.filePath || this.guide.video.path || this.guide.video.dataUrl));
     document.getElementById('artUseVideo').disabled = !hasVideo;
     document.getElementById('artVideoInfo').style.display = hasVideo ? 'none' : 'block';
-
-    window.electronAPI.getSettings('ai_config').then(async function (r) {
-      if (r.ai_config) {
-        var provider = r.ai_config.provider || 'openrouter';
-        document.getElementById('artProvider').value = provider;
-        if (provider === 'custom') {
-          document.getElementById('artCustomUrlGroup').style.display = 'block';
-          document.getElementById('artModelName').style.display = 'none';
-          document.getElementById('artCustomModelName').style.display = 'block';
-          document.getElementById('artCustomModelName').value = r.ai_config.model || '';
-          if (r.ai_config.customBaseUrl) document.getElementById('artCustomBaseUrl').value = r.ai_config.customBaseUrl;
-        } else {
-          document.getElementById('artCustomUrlGroup').style.display = 'none';
-          document.getElementById('artModelName').style.display = 'block';
-          document.getElementById('artCustomModelName').style.display = 'none';
-        }
-      }
-      if (window.electronAPI && window.electronAPI.getSecureKey) {
-        var secureKey = await window.electronAPI.getSecureKey(document.getElementById('artProvider').value);
-        document.getElementById('artApiKey').value = secureKey || '';
-        if (secureKey && self._artAutoFetchModels) self._artAutoFetchModels();
-      }
-    });
+    this._artAiPicker.restore().catch(function (e) { console.warn('[AI] restore failed:', e); });
     this._artShowSettingsView();
     this.showModal('aiArticleModalOverlay');
   },
@@ -307,13 +277,11 @@ Object.assign(EditorController.prototype, {
   },
 
   async generateAIArticle() {
-    var provider = document.getElementById('artProvider').value;
+    var artConfig = this._artAiPicker.getConfig();
+    var provider = artConfig.provider;
     var apiKey = document.getElementById('artApiKey').value.trim();
-    var model = document.getElementById('artModelName').value.trim();
-    if (provider === 'custom') {
-      model = document.getElementById('artCustomModelName').value.trim();
-    }
-    if (!apiKey) { this.showToast(editorI18n('err_api_key_required'), 'error'); return; }
+    var model = artConfig.model;
+    if (SteptutAiProviders.requiresApiKey(provider) && !apiKey) { this.showToast(editorI18n('err_api_key_required'), 'error'); return; }
     if (!model) { this.showToast(editorI18n('err_model_required'), 'error'); return; }
 
     var settings = {
@@ -338,12 +306,7 @@ Object.assign(EditorController.prototype, {
       if (!proceed) return;
     }
 
-    // Save config — same pattern as AI titles (key securely, rest in ai_config)
-    var configToSave = { provider: provider, model: model };
-    if (provider === 'custom') {
-      configToSave.customBaseUrl = document.getElementById('artCustomBaseUrl').value.trim();
-    }
-    window.electronAPI.setSettings({ ai_config: configToSave });
+    await this._artAiPicker.persist();
     if (window.electronAPI && window.electronAPI.saveSecureKey) {
       await window.electronAPI.saveSecureKey(provider, apiKey);
     }
@@ -424,7 +387,7 @@ Object.assign(EditorController.prototype, {
         stream: true
       };
       if (provider === 'custom') {
-        completionArgs.customBaseUrl = document.getElementById('artCustomBaseUrl').value.trim();
+        completionArgs.customBaseUrl = artConfig.customBaseUrl;
       }
       var res = await window.electronAPI.aiChatCompletion(completionArgs);
       if (res.error) {

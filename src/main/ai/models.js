@@ -10,6 +10,7 @@ function logLine(level, msg) {
     if (level === 'ERROR') logger.error(msg); else if (level === 'WARN') logger.warn(msg); else logger.info(msg);
 }
 const { resolveOpencodeBin } = require('./opencode-bridge');
+const AiProviders = require('../../renderer/shared/ai-providers');
 
 async function fetchModels({ provider, apiKey, customBaseUrl }) {
     if (!apiKey && provider !== 'custom' && provider !== 'opencode') return { error: 'Please provide an API key' };
@@ -21,42 +22,6 @@ async function fetchModels({ provider, apiKey, customBaseUrl }) {
     // vision: true | false | null (null = unknown → no 👓 badge, no hard guard)
     // visionSource: 'api' | 'catalog' | null
 
-    // Curated high-confidence VISION patterns (provider-agnostic, name-based)
-    const VISION_CATALOG = [
-        /(^|[^a-z])vision([^a-z]|$)/,
-        /-vl\b/, /-vl-/, /\.vl\b/,
-        /multimodal/,
-        /llava/, /cogvlm/, /molmo/, /internvl/,
-        /pixtral/,
-        /qwen.*-vl/, /qwen\d*\.?\d*-vl/,
-        /deepseek-vl/,
-        /gpt-4o/, /gpt-4-turbo/, /gpt-4\.1/, /gpt-4\.5/, /gpt-5/,
-        /claude-3/, /claude-4/, /claude-5/,
-        /claude-(sonnet|opus|haiku|fable)/,
-        /gemini-(1\.5|2\.|flash|pro)/,
-        /gemma/,
-        /llama-4/, /llama4/,
-        /llama-3\.2-.*vision/,
-        /glm-4v/,
-        /kimi-k2/,
-        /minimax-m2/,
-        /grok-4/, /grok-vision/,
-        /muse-spark/,
-        /scout/, /maverick/
-    ];
-
-    // Curated hard NEGATIVE patterns (these are definitively NOT vision)
-    const NON_VISION_CATALOG = [
-        /embedding/, /embeddings/,
-        /whisper/, /tts/, /audio/,
-        /dall-e/, /dall-e/, /image-search/,
-        /moderation/,
-        /rerank/,
-        /guard/,
-        /realtime/,
-        /transcribe/,
-        /speech/
-    ];
 
     // Parse API metadata → true | false | null
     function visionFromApiMeta(m) {
@@ -78,6 +43,16 @@ async function fetchModels({ provider, apiKey, customBaseUrl }) {
         for (const key of ['modalities', 'input_modalities', 'capabilities', 'supports_vision', 'vision']) {
             const v = m[key];
             if (typeof v === 'boolean') return v;
+            if (v && typeof v === 'object' && !Array.isArray(v)) {
+                for (const capKey of ['vision', 'image', 'supports_vision']) {
+                    if (typeof v[capKey] === 'boolean') return v[capKey];
+                }
+                const inputs = v.input_modalities || v.input;
+                if (inputs && typeof inputs === 'object') {
+                    if (inputs.image === true || inputs.vision === true) return true;
+                    if (inputs.image === false || inputs.vision === false) return false;
+                }
+            }
             if (Array.isArray(v)) {
                 if (v.some(x => typeof x === 'string' && /image|vision/i.test(x))) return true;
                 if (v.length > 0) return false;
@@ -90,39 +65,14 @@ async function fetchModels({ provider, apiKey, customBaseUrl }) {
         return null;
     }
 
-    // Catalog check → true | false | null
-    function visionFromCatalog(modelId) {
-        const lower = String(modelId || '').toLowerCase();
-        if (!lower) return null;
-        if (NON_VISION_CATALOG.some(re => re.test(lower))) return false;
-        if (VISION_CATALOG.some(re => re.test(lower))) return true;
-        return null;
-    }
-
     // Resolve vision: API meta first, then curated catalog, else unknown
     function resolveVision(modelId, apiModel) {
         const fromApi = visionFromApiMeta(apiModel);
         if (fromApi !== null) return { vision: fromApi, visionSource: 'api' };
-        const fromCatalog = visionFromCatalog(modelId);
+        const fromCatalog = AiProviders.detectVisionFromCatalog(modelId);
         if (fromCatalog !== null) return { vision: fromCatalog, visionSource: 'catalog' };
         return { vision: null, visionSource: null };
     }
-
-    // Provider endpoint mapping
-    const endpoints = {
-        openai:    'https://api.openai.com/v1/models',
-        openrouter:'https://openrouter.ai/api/v1/models',
-        groq:      'https://api.groq.com/openai/v1/models',
-        deepseek:  'https://api.deepseek.com/models',
-        mistral:   'https://api.mistral.ai/v1/models',
-        together:  'https://api.together.xyz/v1/models',
-        fireworks: 'https://api.fireworks.ai/inference/v1/models',
-        cerebras:  'https://api.cerebras.ai/v1/models',
-        deepinfra: 'https://api.deepinfra.com/v1/openai/models',
-        novita:    'https://api.novita.ai/v3/openai/models',
-        nvidia:    'https://integrate.api.nvidia.com/v1/models',
-        opencode:  'https://opencode.ai/zen/v1/models'
-    };
 
     // --- Anthropic: uses x-api-key header and anthropic-version ---
     if (provider === 'anthropic') {
@@ -147,7 +97,7 @@ async function fetchModels({ provider, apiKey, customBaseUrl }) {
                         }
                         try {
                             const json = JSON.parse(data);
-                            let models = (json.data || []).map(m => {
+                            let models = (json.data || []).filter(AiProviders.isChatModel).map(m => {
                                 const v = resolveVision(m.id, m);
                                 return {
                                     id: m.id,
@@ -191,7 +141,7 @@ async function fetchModels({ provider, apiKey, customBaseUrl }) {
                         try {
                             const json = JSON.parse(data);
                             let models = (json.models || [])
-                                .filter(m => (m.supportedGenerationMethods || []).includes('generateContent'))
+                                .filter(m => (m.supportedGenerationMethods || []).includes('generateContent') && AiProviders.isChatModel(m))
                                 .map(m => {
                                     const id = (m.name || '').replace('models/', '');
                                     const v = resolveVision(id, m);
@@ -278,9 +228,10 @@ async function fetchModels({ provider, apiKey, customBaseUrl }) {
                         }
                     }
                 }
-                if (models.length) {
-                    logLine('INFO', '[OpenCode] loaded ' + models.length + ' models via CLI');
-                    return { models: models.sort((a, b) => a.id.localeCompare(b.id)) };
+                const chatModels = models.filter(AiProviders.isChatModel);
+                if (chatModels.length) {
+                    logLine('INFO', '[OpenCode] loaded ' + chatModels.length + ' chat models via CLI');
+                    return { models: chatModels.sort((a, b) => a.id.localeCompare(b.id)) };
                 }
             }
         } catch (e) {
@@ -289,19 +240,12 @@ async function fetchModels({ provider, apiKey, customBaseUrl }) {
     }
 
     // --- All other OpenAI-compatible providers ---
-    let urlStr = endpoints[provider];
-    if (!urlStr) {
-        // Custom URL
-        if (customBaseUrl) {
-            try {
-                const parsed = new URL(customBaseUrl);
-                urlStr = parsed.origin + (parsed.pathname.replace(/\/+$/, '')) + '/models';
-            } catch (e) {
-                return { error: 'رابط غير صالح' };
-            }
-        } else {
-            return { error: 'رجاءً أدخل رابط الـ API' };
-        }
+    let urlStr;
+    try {
+        urlStr = AiProviders.providerEndpoint(provider, 'models', customBaseUrl);
+        if (!urlStr) return { error: provider === 'custom' ? 'Enter the API base URL' : 'Unsupported AI provider' };
+    } catch (e) {
+        return { error: provider === 'custom' ? 'Invalid API base URL' : e.message };
     }
 
     return new Promise((resolve) => {
@@ -334,7 +278,7 @@ async function fetchModels({ provider, apiKey, customBaseUrl }) {
                         const json = JSON.parse(data);
                         let modelsList = [];
                         if (json.data && Array.isArray(json.data)) {
-                            modelsList = json.data.map(m => {
+                            modelsList = json.data.filter(AiProviders.isChatModel).map(m => {
                                 const v = resolveVision(m.id, m);
                                 return {
                                     id: m.id,

@@ -207,10 +207,12 @@ Object.assign(EditorController.prototype, {
       self.showToast(editorI18n('toast_blur_region_added'), 'success');
     });
 
-    // --- AI Voiceover (Mistral Voxtral TTS) ---
+    // --- AI Voiceover (Mistral Voxtral TTS 3, English and Arabic) ---
     var voBtn = document.getElementById('videoVoiceoverBtn');
     var voPanel = document.getElementById('videoVoiceoverPanel');
     var voKeyInput = document.getElementById('voApiKey');
+    var voTtsModelSel = document.getElementById('voTtsModel');
+    var voLanguageSel = document.getElementById('voLanguage');
     var voVoiceSel = document.getElementById('voVoiceSel');
     var voScriptTa = document.getElementById('voScriptTa');
     var voAudioPlayer = document.getElementById('voAudioPlayer');
@@ -219,7 +221,9 @@ Object.assign(EditorController.prototype, {
     var voGenAudioBtn = document.getElementById('voGenAudioBtn');
     var voAttachBtn = document.getElementById('voAttachBtn');
     var voRefreshBtn = document.getElementById('voRefreshVoicesBtn');
+    var voVoiceRequest = 0;
     self._voAudioPath = null;
+    self._voVoices = [];
 
     function voStatusMsg(msg) {
       if (!msg) { voStatus.style.display = 'none'; voStatus.textContent = ''; return; }
@@ -228,27 +232,120 @@ Object.assign(EditorController.prototype, {
       try { voStatus.scrollIntoView({ block: 'nearest' }); } catch (e) { }
     }
 
-    if (window.electronAPI && window.electronAPI.getSecureKey && voKeyInput) {
-      window.electronAPI.getSecureKey('mistral').then(function (k) { if (k) voKeyInput.value = k; }).catch(function () { });
+    function voTtsConfig(extra) {
+      return Object.assign({
+        model: voTtsModelSel.value || 'voxtral-mini-tts-3-0',
+        voiceId: voVoiceSel.value || '',
+        language: voLanguageSel.value || 'en'
+      }, extra || {});
+    }
+
+    async function voSaveTtsConfig(extra) {
+      var cfg = voTtsConfig(extra);
+      var stored = await window.electronAPI.getSettings('vo_tts_config');
+      var next = Object.assign({}, stored.vo_tts_config || {}, cfg);
+      await window.electronAPI.setSettings({ vo_tts_config: next });
+      return next;
+    }
+    self._voSaveTtsConfig = voSaveTtsConfig;
+
+    function voSyncLanguageUi() {
+      var rtl = voLanguageSel.value === 'ar';
+      voScriptTa.style.direction = rtl ? 'rtl' : 'ltr';
+      voScriptTa.style.textAlign = rtl ? 'right' : 'left';
+      voScriptTa.lang = rtl ? 'ar' : 'en';
+    }
+
+    function voLanguageMatches(voice, language) {
+      return (voice.languages || []).some(function (code) {
+        return String(code).toLowerCase().replace('-', '_').split('_')[0] === language;
+      });
+    }
+
+    function voRenderVoices(preferredVoice) {
+      var previous = preferredVoice || voVoiceSel.value;
+      var language = voLanguageSel.value;
+      var legacy = voTtsModelSel.value === 'voxtral-mini-tts-2603';
+      var voices = self._voVoices.filter(function (v) { return !legacy || v.generation !== 3; }).slice();
+      voices.sort(function (a, b) {
+        var aMatch = voLanguageMatches(a, language), bMatch = voLanguageMatches(b, language);
+        if (aMatch && !bMatch) return -1;
+        if (!aMatch && bMatch) return 1;
+        return String(a.name).localeCompare(String(b.name));
+      });
+      voVoiceSel.textContent = '';
+      voices.forEach(function (v) {
+        var option = document.createElement('option');
+        option.value = v.id;
+        var langs = (v.languages || []).map(function (code) {
+          var base = String(code).toLowerCase().split(/[-_]/)[0];
+          if (base === 'ar') return editorI18n('vo_language_ar') + ' (' + code + ')';
+          if (base === 'en') return editorI18n('vo_language_en') + ' (' + code + ')';
+          return String(code).toUpperCase();
+        }).join(', ');
+        option.textContent = v.name + (langs ? ' — ' + langs : '') + (v.gender ? ' · ' + v.gender : '') + (v.type === 'custom' ? ' · custom' : '');
+        voVoiceSel.appendChild(option);
+      });
+      if (!voices.length) {
+        var empty = document.createElement('option');
+        empty.value = '';
+        empty.textContent = editorI18n('vo_enter_key_first');
+        voVoiceSel.appendChild(empty);
+        return;
+      }
+      if (previous && voices.some(function (v) { return v.id === previous; })) voVoiceSel.value = previous;
+      if (!voVoiceSel.value) {
+        var match = voices.find(function (v) { return voLanguageMatches(v, language); });
+        voVoiceSel.value = match ? match.id : voices[0].id;
+      }
     }
 
     async function voLoadVoices() {
       var key = voKeyInput.value.trim();
       if (!key) { self.showToast(editorI18n('vo_no_key'), 'error'); return; }
+      var request = ++voVoiceRequest;
+      var model = voTtsModelSel.value;
       voStatusMsg(editorI18n('vo_loading_voices'));
-      var res = await window.electronAPI.ttsListVoices({ apiKey: key });
-      if (res.error || !res.voices || !res.voices.length) {
-        voStatusMsg(res.error || editorI18n('vo_no_voices'));
-        return;
+      try {
+        var res = await window.electronAPI.ttsListVoices({ apiKey: key, model: model });
+        if (request !== voVoiceRequest) return;
+        if (res.error || !res.voices || !res.voices.length) {
+          voStatusMsg(res.error || editorI18n('vo_no_voices'));
+          return;
+        }
+        self._voVoices = res.voices;
+        voRenderVoices(voVoiceSel.dataset.pendingVoice || '');
+        delete voVoiceSel.dataset.pendingVoice;
+        await voSaveTtsConfig();
+        voStatusMsg('');
+      } catch (e) {
+        if (request === voVoiceRequest) voStatusMsg(e.message || String(e));
       }
-      var prev = voVoiceSel.value;
-      voVoiceSel.innerHTML = res.voices.map(function (v) {
-        var label = v.name + (v.gender ? ' (' + v.gender + ')' : '');
-        return '<option value="' + v.id + '">' + label + '</option>';
-      }).join('');
-      if (prev && res.voices.some(function (v) { return v.id === prev; })) voVoiceSel.value = prev;
-      voStatusMsg('');
     }
+    self._voLoadVoices = voLoadVoices;
+
+    async function voRestoreTtsSettings() {
+      var stored = await window.electronAPI.getSettings('vo_tts_config');
+      var cfg = stored.vo_tts_config || {};
+      // Migrate older settings, but respect an explicit opt-in to the deprecated model.
+      var migrated = cfg.model === 'voxtral-mini-tts-2603' && cfg.legacyExplicit !== true;
+      voTtsModelSel.value = migrated || !cfg.model ? 'voxtral-mini-tts-3-0' : cfg.model;
+      voLanguageSel.value = cfg.language === 'ar' ? 'ar' : 'en';
+      voSyncLanguageUi();
+      if (cfg.voiceId) voVoiceSel.dataset.pendingVoice = cfg.voiceId;
+      voRenderVoices(voVoiceSel.dataset.pendingVoice || cfg.voiceId || '');
+      if (migrated || !stored.vo_tts_config) await voSaveTtsConfig({ voiceId: cfg.voiceId || '', legacyExplicit: false });
+      if (migrated) voStatusMsg(editorI18n('vo_migrated_tts_3'));
+    }
+    self._voRestoreTtsSettings = voRestoreTtsSettings;
+
+    if (window.electronAPI && window.electronAPI.getSecureKey && voKeyInput) {
+      window.electronAPI.getSecureKey('mistral').then(function (k) {
+        if (k) voKeyInput.value = k;
+        if (k && voPanel.style.display === 'block' && self._voVoices.length === 0) voLoadVoices();
+      }).catch(function () { });
+    }
+    voRestoreTtsSettings().catch(function (e) { console.warn('[Voiceover] settings restore failed:', e); });
 
     if (voBtn) {
       voBtn.onclick = function () {
@@ -256,242 +353,72 @@ Object.assign(EditorController.prototype, {
         blurPanel.style.display = 'none';
         voPanel.style.display = voPanel.style.display === 'none' ? 'block' : 'none';
         syncVideoPlayerHeight();
-        if (voPanel.style.display === 'block' && voVoiceSel.options.length <= 1 && voKeyInput.value.trim()) {
-          voLoadVoices();
-        }
+        if (voPanel.style.display === 'block' && self._voVoices.length === 0 && voKeyInput.value.trim()) voLoadVoices();
       };
     }
 
     if (voKeyInput) {
-      voKeyInput.addEventListener('blur', function () {
-        if (window.electronAPI && window.electronAPI.saveSecureKey) {
-          window.electronAPI.saveSecureKey('mistral', voKeyInput.value.trim());
-        }
-        if (voKeyInput.value.trim() && voVoiceSel.options.length <= 1) voLoadVoices();
+      voKeyInput.addEventListener('blur', async function () {
+        if (window.electronAPI && window.electronAPI.saveSecureKey) await window.electronAPI.saveSecureKey('mistral', voKeyInput.value.trim());
+        if (voKeyInput.value.trim() && self._voVoices.length === 0) await voLoadVoices();
       });
-    }
-
-    if (voRefreshBtn) voRefreshBtn.onclick = voLoadVoices;
-
-    // --- Separate vision model for the voiceover SCRIPT (not Mistral TTS) ---
-    var voAiProviderSel = document.getElementById('voAiProvider');
-    var voAiApiKeyInput = document.getElementById('voAiApiKey');
-    var voAiModelSel = document.getElementById('voAiModelName');
-    var voCustomModelInput = document.getElementById('voCustomModelName');
-    var voCustomUrlGroup = document.getElementById('voCustomUrlGroup');
-    var voCustomBaseUrl = document.getElementById('voCustomBaseUrl');
-    var voModelSpinner = document.getElementById('voModelSpinner');
-    var voModelCount = document.getElementById('voModelCount');
-    var _voVisionMap = {};
-
-    async function voSaveAiConfig(extra) {
-      var cfg = Object.assign({
-        provider: voAiProviderSel.value,
-        model: voAiProviderSel.value === 'custom' ? (voCustomModelInput.value.trim() || voAiModelSel.value) : voAiModelSel.value,
-        customBaseUrl: voAiProviderSel.value === 'custom' ? voCustomBaseUrl.value.trim() : ''
-      }, extra || {});
-      return new Promise(function (resolve) {
-        window.electronAPI.getSettings(['ai_config', 'vo_ai_config']).then(function (r) {
-          var base = r.vo_ai_config || {};
-          var next = Object.assign({}, base, cfg);
-          window.electronAPI.setSettings({ vo_ai_config: next }).then(function () { resolve(next); });
-        });
-      });
-    }
-
-    async function voAutoFetchModels() {
-      if (!voAiProviderSel || !voAiModelSel) return;
-      var provider = voAiProviderSel.value;
-      var apiKey = voAiApiKeyInput.value.trim();
-      if (!apiKey && provider !== 'custom' && provider !== 'opencode') return;
-
-      voModelSpinner.style.display = 'inline';
-      voModelCount.textContent = '';
-      voAiModelSel.innerHTML = '<option value="">' + editorI18n('ai_fetching_models') + '</option>';
-
-      try {
-        var fetchArgs = { provider: provider, apiKey: apiKey };
-        if (provider === 'custom') fetchArgs.customBaseUrl = voCustomBaseUrl.value.trim();
-        var res = await window.electronAPI.fetchAiModels(fetchArgs);
-        if (res.error) {
-          voAiModelSel.innerHTML = '<option value="">' + editorI18n('ai_fetch_failed', { error: res.error }) + '</option>';
-          voModelCount.textContent = '';
-        } else if (res.models && res.models.length > 0) {
-          // Vision models first — the whole point of this picker is watching frames
-          res.models.sort(function (a, b) {
-            if (provider === 'opencode') {
-              var aFree = isFreeOpenCodeModel(a.id), bFree = isFreeOpenCodeModel(b.id);
-              if (aFree && !bFree) return -1;
-              if (!aFree && bFree) return 1;
-            }
-            if (a.vision === true && b.vision !== true) return -1;
-            if (a.vision !== true && b.vision === true) return 1;
-            return a.id.localeCompare(b.id);
-          });
-          _voVisionMap = {};
-          res.models.forEach(function (m) {
-            _voVisionMap[m.id] = (m.vision === true) ? true : (m.vision === false) ? false : null;
-          });
-          voAiModelSel.innerHTML = res.models.map(function (m) {
-            var freeTag = (provider === 'opencode' && isFreeOpenCodeModel(m.id)) ? '🆓 ' : '';
-            var label = freeTag + (m.vision === true ? '👓 ' : '') + (m.name || m.id);
-            return '<option value="' + m.id + '">' + label + '</option>';
-          }).join('');
-          voModelCount.textContent = editorI18n('ai_models_count', { n: res.models.length });
-
-          var saved = await new Promise(function (resolve) {
-            window.electronAPI.getSettings(['vo_ai_config', 'ai_config']).then(function (r) { resolve(r.vo_ai_config || r.ai_config || {}); });
-          });
-          if (saved.model && saved.provider === provider) voAiModelSel.value = saved.model;
-          if (!voAiModelSel.value && res.models.length) {
-            var firstVision = res.models.find(function (m) { return m.vision === true; });
-            if (firstVision) voAiModelSel.value = firstVision.id;
-          }
-        } else {
-          voAiModelSel.innerHTML = '<option value="">' + editorI18n('ai_no_models') + '</option>';
-          voModelCount.textContent = '';
-        }
-      } catch (e) {
-        voAiModelSel.innerHTML = '<option value="">' + editorI18n('ai_connection_error') + '</option>';
-      }
-      voModelSpinner.style.display = 'none';
-    }
-
-    if (voAiProviderSel) {
-      voAiProviderSel.addEventListener('change', async function () {
-        var provider = this.value;
-        voAiModelSel.innerHTML = '<option value="">' + editorI18n('ai_enter_api_key') + '</option>';
-        voModelCount.textContent = '';
-        if (provider === 'custom') {
-          voCustomUrlGroup.style.display = 'block';
-          voAiModelSel.style.display = 'none';
-          voCustomModelInput.style.display = 'block';
-        } else {
-          voCustomUrlGroup.style.display = 'none';
-          voAiModelSel.style.display = 'block';
-          voCustomModelInput.style.display = 'none';
-        }
-        if (window.electronAPI && window.electronAPI.getSecureKey) {
-          var savedKey = await window.electronAPI.getSecureKey(provider);
-          voAiApiKeyInput.value = savedKey || '';
-          if (savedKey) voAutoFetchModels();
-        }
-        voSaveAiConfig();
-      });
-    }
-
-    if (voAiApiKeyInput) {
-      voAiApiKeyInput.addEventListener('blur', async function () {
-        var provider = voAiProviderSel.value;
-        var apiKey = this.value.trim();
-        if (!apiKey) return;
-        if (window.electronAPI && window.electronAPI.saveSecureKey) {
-          await window.electronAPI.saveSecureKey(provider, apiKey);
-        }
-        voAutoFetchModels();
-      });
-      voAiApiKeyInput.addEventListener('paste', function () {
-        var el = this;
+      voKeyInput.addEventListener('paste', function () {
         setTimeout(async function () {
-          var provider = voAiProviderSel.value;
-          var apiKey = el.value.trim();
-          if (!apiKey) return;
-          if (window.electronAPI && window.electronAPI.saveSecureKey) {
-            await window.electronAPI.saveSecureKey(provider, apiKey);
-          }
-          voAutoFetchModels();
+          if (window.electronAPI && window.electronAPI.saveSecureKey) await window.electronAPI.saveSecureKey('mistral', voKeyInput.value.trim());
+          if (voKeyInput.value.trim()) await voLoadVoices();
         }, 100);
       });
     }
+    voTtsModelSel.addEventListener('change', async function () {
+      await voSaveTtsConfig({ legacyExplicit: voTtsModelSel.value === 'voxtral-mini-tts-2603' });
+      voRenderVoices();
+      if (voKeyInput.value.trim()) await voLoadVoices();
+    });
+    voLanguageSel.addEventListener('change', async function () {
+      voSyncLanguageUi();
+      // Language is selected by the voice in Voxtral, so switch to a matching preset.
+      voVoiceSel.value = '';
+      voRenderVoices();
+      await voSaveTtsConfig();
+    });
+    window.addEventListener('languageChanged', function () {
+      voSyncLanguageUi();
+      voRenderVoices();
+    });
+    voVoiceSel.addEventListener('change', function () { voSaveTtsConfig().catch(function () { }); });
+    if (voRefreshBtn) voRefreshBtn.onclick = voLoadVoices;
 
-    if (voAiModelSel) {
-      voAiModelSel.addEventListener('change', function () { voSaveAiConfig(); });
-      voCustomModelInput.addEventListener('input', function () { voSaveAiConfig(); });
-      voCustomBaseUrl.addEventListener('change', function () { voSaveAiConfig(); });
-    }
-
-    // Restore separate voiceover script-AI settings when panel opens
-    function voRestoreAiSettings() {
-      self._voRestoreAiSettings = voRestoreAiSettings;
-      window.electronAPI.getSettings(['vo_ai_config', 'ai_config']).then(async function (r) {
-        var cfg = r.vo_ai_config || r.ai_config || {};
-        if (cfg.provider) voAiProviderSel.value = cfg.provider;
-        var provider = voAiProviderSel.value;
-        if (provider === 'custom') {
-          voCustomUrlGroup.style.display = 'block';
-          voAiModelSel.style.display = 'none';
-          voCustomModelInput.style.display = 'block';
-          if (cfg.customBaseUrl) voCustomBaseUrl.value = cfg.customBaseUrl;
-          if (cfg.model) voCustomModelInput.value = cfg.model;
-        } else {
-          voCustomUrlGroup.style.display = 'none';
-          voAiModelSel.style.display = 'block';
-          voCustomModelInput.style.display = 'none';
-          if (cfg.model) {
-            // model option may not exist yet — keep as data attr until fetch
-            voAiModelSel.dataset.pendingModel = cfg.model;
-          }
-        }
-        if (window.electronAPI && window.electronAPI.getSecureKey) {
-          var secureKey = await window.electronAPI.getSecureKey(provider);
-          if (secureKey) {
-            voAiApiKeyInput.value = secureKey;
-            voAutoFetchModels().then(function () {
-              var pending = voAiModelSel.dataset.pendingModel;
-              if (pending) {
-                voAiModelSel.value = pending;
-                delete voAiModelSel.dataset.pendingModel;
-              }
-            });
-          } else if (provider === 'custom' && cfg.model) {
-            voAiModelSel.style.display = 'none';
-            voCustomModelInput.style.display = 'block';
-            voCustomModelInput.value = cfg.model;
-          }
-        }
-      });
-    }
-
+    // --- Separate vision model for the voiceover SCRIPT (not Mistral TTS) ---
+    var voAiApiKeyInput = document.getElementById('voAiApiKey');
+    this._voAiPicker = new AIProviderPicker({
+      provider: 'voAiProvider', apiKey: 'voAiApiKey', model: 'voAiModelName',
+      customModel: 'voCustomModelName', customUrlGroup: 'voCustomUrlGroup',
+      customBaseUrl: 'voCustomBaseUrl', spinner: 'voModelSpinner', count: 'voModelCount',
+      refresh: 'voRefreshModels', settingsKey: 'vo_ai_config', fallbackSettingsKey: 'ai_config', preferVision: true
+    });
+    self._voRestoreAiSettings = function () { return self._voAiPicker.restore(); };
     if (voBtn) {
       voBtn.addEventListener('click', function () {
-        if (document.getElementById('videoVoiceoverPanel').style.display === 'block') {
-          voRestoreAiSettings();
-        }
+        if (voPanel.style.display === 'block') self._voRestoreAiSettings().catch(function (e) { console.warn('[AI] restore failed:', e); });
       });
     }
 
     if (voGenScriptBtn) {
       voGenScriptBtn.onclick = async function () {
         try {
-          // Prefer the dedicated voiceover script model; fall back to article AI config
-          var cfg = await new Promise(function (resolve) {
-            window.electronAPI.getSettings(['vo_ai_config', 'ai_config']).then(function (r) {
-              resolve(r.vo_ai_config && r.vo_ai_config.provider && (r.vo_ai_config.model || r.vo_ai_config.provider === 'custom')
-                ? r.vo_ai_config
-                : (r.ai_config || {}));
-            });
-          });
-          if (voAiProviderSel && voAiProviderSel.value) {
-            cfg = Object.assign({}, cfg, {
-              provider: voAiProviderSel.value,
-              model: voAiProviderSel.value === 'custom'
-                ? (voCustomModelInput.value.trim() || voAiModelSel.value || cfg.model || '')
-                : (voAiModelSel.value || cfg.model || ''),
-              customBaseUrl: voAiProviderSel.value === 'custom' ? (voCustomBaseUrl.value.trim() || cfg.customBaseUrl || '') : (cfg.customBaseUrl || '')
-            });
-            voSaveAiConfig(cfg);
-          }
+          var cfg = self._voAiPicker.getConfig();
           if (!cfg.provider || !cfg.model) { self.showToast(editorI18n('vo_no_ai_config'), 'error'); return; }
-          var apiKey = '';
-          if (window.electronAPI && window.electronAPI.getSecureKey) {
+          var apiKey = voAiApiKeyInput.value.trim();
+          if (!apiKey && window.electronAPI && window.electronAPI.getSecureKey) {
             apiKey = (await window.electronAPI.getSecureKey(cfg.provider)) || '';
           }
-          if (!apiKey && voAiApiKeyInput && voAiApiKeyInput.value.trim() && voAiProviderSel && voAiProviderSel.value === cfg.provider) {
-            apiKey = voAiApiKeyInput.value.trim();
-          }
-          if (!apiKey && cfg.provider !== 'opencode' && cfg.provider !== 'custom') {
+          if (SteptutAiProviders.requiresApiKey(cfg.provider) && !apiKey) {
             self.showToast(editorI18n('vo_no_ai_config'), 'error');
             return;
+          }
+          await self._voAiPicker.persist();
+          if (window.electronAPI && window.electronAPI.saveSecureKey) {
+            await window.electronAPI.saveSecureKey(cfg.provider, apiKey);
           }
 
           var video = self.guide.video;
@@ -499,18 +426,8 @@ Object.assign(EditorController.prototype, {
           var durMs = (video && video.duration) || 0;
           var durSec = Math.round(durMs / 1000);
 
-          // Vision-model soft check (keyword heuristic — same spirit as main.js VISION_KEYWORDS)
-          var VISION_KW = ['vision', 'multimodal', 'gpt-4o', 'gpt-4-turbo', 'gpt-4.1', 'gpt-4.5', 'gpt-5',
-            'claude-3', 'claude-4', 'claude-5', 'claude-sonnet', 'claude-opus', 'claude-haiku', 'claude-fable',
-            'gemini', 'gemma', 'pixtral', 'llava', 'qwen-vl', 'qwen2-vl', 'qwen2.5-vl',
-            'deepseek-vl', 'deepseek-v4-flash-vision', 'internvl', 'molmo', 'llama-4', 'llama4',
-            'kimi-k2', 'glm-4v', 'minimax-m2', 'grok-4', 'muse-spark'];
-          var modelL = String(cfg.model || '').toLowerCase();
-          var maybeVision = VISION_KW.some(function (kw) { return modelL.indexOf(kw) !== -1; });
-          if (self._artVisionMap && self._artVisionMap[cfg.model] === true) maybeVision = true;
-          if (self._artVisionMap && self._artVisionMap[cfg.model] === false) maybeVision = false;
-          if (_voVisionMap[cfg.model] === true) maybeVision = true;
-          if (_voVisionMap[cfg.model] === false) maybeVision = false;
+          // Use this picker's API/catalog metadata; never borrow another provider's vision map.
+          var maybeVision = self._voAiPicker.visionFor(cfg.model) === true;
 
           var hasFrames = false;
           var contentItems = [];
@@ -554,6 +471,8 @@ Object.assign(EditorController.prototype, {
             return (i + 1) + '. ' + String(s.title || s.description || '').replace(/\s+/g, ' ').trim();
           }).filter(function (l) { return !/^\d+\.\s*$/.test(l); });
 
+          var arabicScript = voLanguageSel.value === 'ar';
+          var scriptLanguage = arabicScript ? 'Modern Standard Arabic' : 'English';
           var prompt;
           if (hasFrames) {
             prompt = 'ROLE: You are an expert how-to / tutorial video voiceover writer. You write the spoken narration track that plays over a screen-recording while the viewer follows along.\n' +
@@ -562,10 +481,10 @@ Object.assign(EditorController.prototype, {
               (durSec > 0 ? 'Video duration: about ' + durSec + ' seconds.\n' : '') +
               '\nStep titles below are ONLY rough hints and may be WRONG or out of date — TRUST WHAT YOU SEE IN THE FRAMES.\n' +
               'Step hints:\n' + (stepLines.join('\n') || '(none)') + '\n\n' +
-              'Write the complete, high-quality English voiceover that narrates this how-to from start to finish: what the user does, what they see, and why each action matters.\n' +
+              'Write the complete, high-quality ' + scriptLanguage + ' voiceover that narrates this how-to from start to finish: what the user does, what they see, and why each action matters.\n' +
               'Cover every step and every meaningful on-screen action — no fixed word count and no artificial shortening. Write as much clear, natural narration as the video needs to fully explain the tutorial at a comfortable speaking pace.\n' +
               'Tone: friendly, confident, professional — like a helpful instructor talking to a real person who is doing this right now.\n' +
-              'Rules: plain spoken English only — no markdown, no emojis, no stage directions, no headings, no timestamps in the output. Spell out small numbers naturally. Be concrete (name real buttons/menus you see in the frames).\n' +
+              'Rules: plain spoken ' + scriptLanguage + ' only — no markdown, no emojis, no stage directions, no headings, no timestamps in the output. Spell out small numbers naturally. Be concrete (name real buttons/menus you see in the frames).\n' +
               'Do NOT say what you will do. Do NOT start with "I\'ll" or "Here is". Start with the first spoken sentence of the tutorial.\n' +
               'Output ONLY the finished voiceover script text.';
           } else {
@@ -573,10 +492,10 @@ Object.assign(EditorController.prototype, {
               'Guide title: ' + (self.guide.name || 'Tutorial') + '\n' +
               (durSec > 0 ? 'Video duration: about ' + durSec + ' seconds.\n' : '') +
               'Steps (no video frames available — use these titles):\n' + (stepLines.join('\n') || '(no steps)') + '\n\n' +
-              'Write the complete, clear English voiceover that narrates this how-to from start to finish.\n' +
+              'Write the complete, clear ' + scriptLanguage + ' voiceover that narrates this how-to from start to finish.\n' +
               'Cover every step — no fixed word count and no artificial shortening. Write as much clear, natural narration as needed at a comfortable speaking pace.\n' +
               'Tone: friendly, confident, professional — like a helpful instructor.\n' +
-              'Rules: plain spoken English only — no markdown, no emojis, no stage directions, no headings. Spell out small numbers naturally.\n' +
+              'Rules: plain spoken ' + scriptLanguage + ' only — no markdown, no emojis, no stage directions, no headings. Spell out small numbers naturally.\n' +
               'Do NOT say what you will do. Do NOT start with "I\'ll" or "Here is". Start with the first spoken sentence.\n' +
               'Output ONLY the finished voiceover script text.';
           }
@@ -643,24 +562,37 @@ Object.assign(EditorController.prototype, {
         var script = voScriptTa.value.trim();
         if (!key) { self.showToast(editorI18n('vo_no_key'), 'error'); return; }
         if (!script) { self.showToast(editorI18n('vo_no_script'), 'error'); return; }
-        if (window.electronAPI && window.electronAPI.saveSecureKey) {
-          window.electronAPI.saveSecureKey('mistral', key);
+        var selectedVoice = self._voVoices.find(function (v) { return v.id === voVoiceSel.value; });
+        if (selectedVoice && selectedVoice.languages && selectedVoice.languages.length &&
+          !voLanguageMatches(selectedVoice, voLanguageSel.value)) {
+          self.showToast(editorI18n('vo_voice_language_mismatch'), 'error');
+          return;
         }
         voGenAudioBtn.disabled = true;
         voStatusMsg(editorI18n('vo_generating_audio'));
-        var res = await window.electronAPI.ttsGenerate({
-          apiKey: key,
-          text: script,
-          voiceId: voVoiceSel.value || ''
-        });
-        voGenAudioBtn.disabled = false;
-        if (res.error) { voStatusMsg(res.error); return; }
-        self._voAudioPath = res.filePath;
-        voAudioPlayer.src = res.audioDataUrl;
-        voAudioPlayer.style.display = 'inline-block';
-        voStatusMsg('');
-        try { voAudioPlayer.scrollIntoView({ block: 'center' }); } catch (e) { }
-        self.showToast(editorI18n('toast_vo_audio_ready'), 'success');
+        try {
+          if (window.electronAPI && window.electronAPI.saveSecureKey) {
+            await window.electronAPI.saveSecureKey('mistral', key);
+          }
+          await voSaveTtsConfig();
+          var res = await window.electronAPI.ttsGenerate({
+            apiKey: key,
+            text: script,
+            voiceId: voVoiceSel.value || '',
+            model: voTtsModelSel.value
+          });
+          if (res.error) { voStatusMsg(res.error); return; }
+          self._voAudioPath = res.filePath;
+          voAudioPlayer.src = res.audioDataUrl;
+          voAudioPlayer.style.display = 'inline-block';
+          voStatusMsg('');
+          try { voAudioPlayer.scrollIntoView({ block: 'center' }); } catch (e) { }
+          self.showToast(editorI18n('toast_vo_audio_ready'), 'success');
+        } catch (e) {
+          voStatusMsg(e.message || String(e));
+        } finally {
+          voGenAudioBtn.disabled = false;
+        }
       };
     }
 
