@@ -96,3 +96,5 @@ Contributions are welcome: open an issue to discuss a change first if it is larg
 ## Licence
 
 MIT. See [LICENSE](LICENSE). Copyright (c) 2026 Mohamed Ali.
+
+Built by [Mohamed Ali](https://muttadrij.pages.dev) · [muttadrij.pages.dev](https://muttadrij.pages.dev)
