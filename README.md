@@ -14,6 +14,8 @@
 
 # Steptut
 
+![The Steptut editor with a three-step guide open: the step list on one side, the screenshots in the middle, step properties on the other](docs/editor-english.jpg)
+
 Steptut records a workflow as ordered steps and turns it into a guide you can export.
 
 - **Records** every click with a screenshot (global mouse hook) plus an optional ffmpeg screen recording.
@@ -24,6 +26,15 @@ Steptut records a workflow as ordered steps and turns it into a guide you can ex
 Everything stays local: guides live in a SQLite file in the app's user-data folder and screenshots are plain files on disk. Nothing needs to be activated, and no account is required. Network access is used only for the optional Notion/Medium publishing helpers and for any AI provider you configure yourself.
 
 Free and open source under the MIT licence.
+
+## Screenshots
+
+| | |
+|:--|:--|
+| ![Guide library](docs/library-english.jpg) | ![Export menu](docs/export-menu.jpg) |
+| **Guide library.** Every guide in one place, with instant search and thumbnails. | **Export menu.** PDF, HTML, PPTX, Markdown, JSON, GIF, MP4, Notion and Medium from one menu. |
+| ![Theme studio](docs/theme-studio.jpg) | ![The same editor in Arabic, right to left](docs/editor-arabic.jpg) |
+| **Theme studio.** Ready themes, brand colour, font and a live preview before export. | **Arabic and RTL.** The same editor mirrored. RTL is the layout here, not a translation layer. |
 
 ## Requirements
 
